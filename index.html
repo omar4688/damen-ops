@@ -388,6 +388,18 @@
   </div>
 </div>
 
+<div class="modal-bg" id="radarDetailModal" onclick="if(event.target===this)closeRadarDetail()">
+  <div class="glass modal" style="max-width:540px;max-height:84vh;display:flex;flex-direction:column">
+    <div class="card-h" style="margin-bottom:6px">
+      <h3 style="margin:0" id="rdTitle" dir="auto">تفاصيل الشكاوى</h3>
+      <button class="btn ghost" style="padding:6px 10px;font-size:11px" onclick="closeRadarDetail()">✕</button>
+    </div>
+    <p id="rdSub" style="margin-bottom:8px;font-size:11.5px;color:var(--muted)"></p>
+    <input class="input" id="rdSearch" placeholder="ابحث جوه الرسائل أو اسم الجروب أو المندوب..." oninput="renderRadarDetailList()" style="margin-bottom:10px">
+    <div class="list" id="rdList" style="overflow-y:auto;padding-right:2px"></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="setupModal">
   <div class="glass modal">
     <h3>🔗 Connect Damen Ops API</h3>
@@ -685,6 +697,66 @@
   }
   function closeScHist() { document.getElementById('scHistModal').classList.remove('show'); }
 
+  let activeRadarCat = '';
+  let activeRadarRows = [];
+  let activeRadarFiltered = [];
+  function getCategoryMessages_(catName) {
+    if (!state) return [];
+    const src = timeWindowMin > 0
+      ? (state.recentComplaints24h || state.recentComplaints || [])
+      : (state.recentComplaints || []);
+    const nowMs = Date.now();
+    return src.filter(r => {
+      if (String(r.category || '').trim() !== catName) return false;
+      if (timeWindowMin > 0) {
+        const ago = (typeof r.ts === 'number' && r.ts > 0) ? ((nowMs - r.ts) / 60000) : parseHmToday_(r.time);
+        if (ago === null || ago < -2 || ago > timeWindowMin) return false;
+      }
+      return true;
+    }).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  }
+  function openRadarDetail(catName) {
+    activeRadarCat = catName;
+    activeRadarRows = getCategoryMessages_(catName);
+    const repsSet = {};
+    activeRadarRows.forEach(r => { repsSet[String(r.sender || '').toLowerCase()] = true; });
+    const winLabel = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'اليوم';
+    document.getElementById('rdTitle').textContent = '📨 ' + catName;
+    document.getElementById('rdSub').textContent = winLabel + ' • ' + Object.keys(repsSet).length + ' مندوب مختلف • ' + activeRadarRows.length + ' رسالة';
+    document.getElementById('rdSearch').value = '';
+    renderRadarDetailList();
+    document.getElementById('radarDetailModal').classList.add('show');
+  }
+  function renderRadarDetailList() {
+    const q = (document.getElementById('rdSearch').value || '').toLowerCase().trim();
+    activeRadarFiltered = activeRadarRows.filter(r => !q || (String(r.message || '') + ' ' + String(r.group || '') + ' ' + String(r.sender || '')).toLowerCase().includes(q));
+    if (!activeRadarFiltered.length) {
+      document.getElementById('rdList').innerHTML = '<div class="empty">مفيش رسائل مطابقة للبحث في الفترة دي.</div>';
+      return;
+    }
+    document.getElementById('rdList').innerHTML = activeRadarFiltered.map((r, i) => {
+      const when = (r.date && timeWindowMin >= 720) ? (r.date + ' • ' + r.time) : (r.time || '');
+      return '<div class="item" style="gap:5px">' +
+        '<div class="i-top" style="align-items:flex-start;gap:8px">' +
+          '<div class="i-title" dir="auto" style="font-size:12.5px;line-height:1.45;font-weight:700">' + esc(r.message) + '</div>' +
+          '<span class="pill info" style="white-space:nowrap">' + esc(when) + '</span>' +
+        '</div>' +
+        '<div class="i-meta" dir="auto" style="font-size:11px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">' +
+          '<span>📍 ' + esc(r.group || 'Unknown') + ' &nbsp;•&nbsp; 👤 ' + esc(r.sender || 'Unknown') + '</span>' +
+          '<button class="btn ghost" style="padding:3px 8px;font-size:10px" onclick="copyRadarMsg(' + i + ')">📋 Copy</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+  function copyRadarMsg(idx) {
+    const r = activeRadarFiltered[idx];
+    if (!r) return;
+    const when = (r.date ? r.date + ' ' : '') + (r.time || '');
+    const txt = '📍 ' + (r.group || '') + '\n👤 ' + (r.sender || '') + '\n🕒 ' + when + '\n🏷️ ' + (r.category || '') + '\n💬 ' + (r.message || '');
+    navigator.clipboard.writeText(txt).then(() => toast('تم نسخ تفاصيل الشكوى!'));
+  }
+  function closeRadarDetail() { document.getElementById('radarDetailModal').classList.remove('show'); }
+
 
 
   function setRadarFilter(mode) {
@@ -974,9 +1046,11 @@
         const badge = x.isSpike ? '<span class="pill down">🔥 ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' :
                       (x.isWatch ? '<span class="pill warn">⚡ ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' : '<span class="pill ok">Calm</span>');
         const grps = (c.groups && c.groups.length) ? '<div class="i-meta" dir="auto" style="font-size:10.5px;margin-top:2px">📍 ' + esc(c.groups.slice(0, 3).join(' • ')) + '</div>' : '';
-        return '<div class="item ' + (x.isSpike ? 'spike' : '') + '">' +
+        const safeCat = esc(c.name).replace(/'/g, "\\'");
+        const winText = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'Today';
+        return '<div class="item ' + (x.isSpike ? 'spike' : '') + '" style="cursor:pointer" onclick="openRadarDetail(\'' + safeCat + '\')">' +
           '<div class="i-top"><span class="i-title" dir="auto">' + esc(c.name) + '</span>' + badge + '</div>' +
-          '<div class="i-meta">' + (timeWindowMin > 0 ? 'آخر ' + fmtWinLabel_(timeWindowMin) + ': ' : 'Today: ') + '<b>' + x.cReps + '</b> unique reps • ' + x.cMsgs + ' core msgs</div>' +
+          '<div class="i-meta" dir="auto">' + winText + ' • <b>' + x.cReps + '</b> unique reps • ' + x.cMsgs + ' core msgs • <span style="color:var(--cyan);font-weight:700">اضغط للتفاصيل</span></div>' +
           grps +
           '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
         '</div>';
