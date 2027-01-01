@@ -146,6 +146,9 @@
     .wb-dots { display: flex; gap: 7px; align-items: center; }
     .wb-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(148,163,184,.35); cursor: pointer; }
     .wb-dot.active { background: #22D3EE; width: 24px; border-radius: 999px; }
+    .ho-pre { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; max-height: 240px; overflow-y: auto; color: var(--text); margin: 10px 0 12px; }
+    .ho-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    @media (max-width: 480px) { .ho-row { grid-template-columns: 1fr; } }
     .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -160,6 +163,7 @@
       </div>
     </div>
     <div style="display:flex;gap:7px;align-items:center">
+      <button class="icon-btn" onclick="openHandover()" title="Smart Shift Handover">📝</button>
       <button class="icon-btn" onclick="enterWallboard()" title="TV / Wallboard Mode">📺</button>
       <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
       <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
@@ -242,6 +246,27 @@
   <button class="nav-btn" id="nav-radar" onclick="switchView('radar')"><span class="nav-ico">🎯</span><span>Radar</span></button>
   <button class="nav-btn" id="nav-search" onclick="switchView('search')"><span class="nav-ico">🔍</span><span>Search</span></button>
 </nav>
+
+<div class="modal-bg" id="handoverModal" onclick="if(event.target===this)closeHandover()">
+  <div class="glass modal" style="max-width:520px">
+    <div class="card-h" style="margin-bottom:8px">
+      <h3 style="margin:0">📝 Smart Shift Handover</h3>
+      <button class="btn ghost" style="padding:6px 10px;font-size:11px" onclick="closeHandover()">✕</button>
+    </div>
+    <p style="margin-bottom:10px">تقرير تسليم شيفت جاهز تلقائياً من البيانات اللايف — تقدر تكتب اسم المستلم أو ملاحظة سريعة قبل النسخ أو الإرسال.</p>
+    <div class="ho-row">
+      <input class="input" id="hoFrom" style="margin-bottom:0" placeholder="من (اسمك)" oninput="buildHandoverText()">
+      <input class="input" id="hoTo" style="margin-bottom:0" placeholder="إلى (المستلم)" oninput="buildHandoverText()">
+    </div>
+    <input class="input" id="hoNotes" style="margin-bottom:0" placeholder="ملاحظة إضافية للشيفت الجاي (اختياري)..." oninput="buildHandoverText()">
+    <div class="ho-pre" id="hoPreview" dir="auto"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn ghost" onclick="copyHandover()">📋 Copy</button>
+      <button class="btn ghost" onclick="printHandover()">🖨 PDF / Print</button>
+      <button class="btn" onclick="shareHandoverWA()">💬 WhatsApp</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-bg" id="setupModal">
   <div class="glass modal">
@@ -760,6 +785,88 @@
     if (wbSecLeft <= 0) setWbSlide(wbSlide + 1);
     document.getElementById('wbProgBar').style.width = Math.round(((WB_DUR - wbSecLeft) / WB_DUR) * 100) + '%';
   }, 1000);
+
+
+  let lastHandoverText = '';
+  function openHandover() {
+    if (!state) { toast('استنى تحميل البيانات الأول'); return; }
+    document.getElementById('hoFrom').value = localStorage.getItem('damen_ho_from') || '';
+    document.getElementById('handoverModal').classList.add('show');
+    buildHandoverText();
+  }
+  function closeHandover() { document.getElementById('handoverModal').classList.remove('show'); }
+  function buildHandoverText() {
+    if (!state) return;
+    const from = (document.getElementById('hoFrom').value || '').trim();
+    const to = (document.getElementById('hoTo').value || '').trim();
+    const notes = (document.getElementById('hoNotes').value || '').trim();
+    if (from) localStorage.setItem('damen_ho_from', from);
+
+    const k = state.kpis;
+    const lines = [];
+    lines.push('📋 *Damen Ops — Shift Handover*');
+    lines.push('🕒 ' + (state.updatedAt || ''));
+    if (from || to) {
+      lines.push('👤 ' + (from ? 'From: ' + from : '') + (from && to ? '  →  ' : '') + (to ? 'To: ' + to : ''));
+    }
+    lines.push('');
+    lines.push('📊 *System Snapshot*');
+    lines.push('• Health Index: ' + (state.healthScore || 100) + '%');
+    lines.push('• Open Outages: ' + k.openTotal + ' (Core: ' + k.openCore + ' | Cash: ' + k.openCash + ' | Overdue >60m: ' + k.overdueCount + ')');
+    lines.push('• Solved Today: ' + k.todaySolved + ' / ' + k.todayTotal + ' (Avg MTTR: ' + k.avgMttrText + ')');
+    lines.push('• Field Complaints Today: ' + k.uniqueRepsToday + ' unique reps (' + k.complaintsToday + ' core msgs)');
+
+    lines.push('');
+    if (state.openItems && state.openItems.length) {
+      lines.push('🚨 *Open Outages Requiring Follow-Up:*');
+      state.openItems.slice(0, 12).forEach((x, i) => {
+        lines.push((i + 1) + '. ' + x.name + ' [' + x.sector + '] — ' + x.durationText + (x.isOverdue ? ' ⚠️SLA' : '') + (x.reason && x.reason !== '—' ? ' | ' + x.reason : '') + (x.ticket && x.ticket !== '—' ? ' (Ticket: ' + x.ticket + ')' : ''));
+      });
+    } else {
+      lines.push('✅ *Open Outages:* None — All services operational.');
+    }
+
+    if (state.resolvedToday && state.resolvedToday.length) {
+      lines.push('');
+      lines.push('✅ *Resolved Earlier Today:*');
+      state.resolvedToday.slice(0, 8).forEach(x => {
+        lines.push('• ' + x.name + ' (' + x.durationText + ')');
+      });
+    }
+
+    if (state.complaintCategories && state.complaintCategories.length) {
+      lines.push('');
+      lines.push('🎯 *Field Complaints Breakdown:*');
+      state.complaintCategories.forEach(c => {
+        const sp = c.pulse === 'spike' ? ' 🔥SPIKE' : (c.pulse === 'elevated' ? ' ⚡WATCH' : '');
+        lines.push('• ' + c.name + ': ' + c.todayUniqueReps + ' reps (' + c.todayMsgs + ' msgs)' + sp);
+      });
+    }
+
+    if (notes) {
+      lines.push('');
+      lines.push('📝 *Notes for Next Shift:*');
+      lines.push(notes);
+    }
+
+    lastHandoverText = lines.join('\n');
+    document.getElementById('hoPreview').textContent = lastHandoverText;
+  }
+  function copyHandover() {
+    buildHandoverText();
+    navigator.clipboard.writeText(lastHandoverText).then(() => toast('تم نسخ تسليم الشيفت!'));
+  }
+  function shareHandoverWA() {
+    buildHandoverText();
+    window.open('https://wa.me/?text=' + encodeURIComponent(lastHandoverText), '_blank');
+  }
+  function printHandover() {
+    buildHandoverText();
+    const w = window.open('', '_blank');
+    if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; }
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Damen Ops — Shift Handover</title><style>body{font-family:Segoe UI,Arial,sans-serif;padding:28px;color:#0F172A;line-height:1.6;}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8FAFC;border:1px solid #CBD5E1;padding:18px;border-radius:10px;}h2{margin:0 0 12px;color:#1E40AF;}</style></head><body><h2>Damen Electronic Payments — Shift Handover Report</h2><pre dir="auto">' + esc(lastHandoverText) + '</pre><script>window.onload=function(){window.print();}<\/script></body></html>');
+    w.document.close();
+  }
 
   loadData();
   setInterval(loadData, 30000);

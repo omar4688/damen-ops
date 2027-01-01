@@ -1,4 +1,4 @@
-const CACHE_NAME = 'damen-ops-pwa-v7';
+const CACHE_NAME = 'damen-ops-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
