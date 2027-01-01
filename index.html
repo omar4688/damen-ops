@@ -46,7 +46,7 @@
     .banner { display: none; padding: 11px 14px; border-radius: 13px; margin-bottom: 12px; font-size: 12px; font-weight: 700; border: 1px solid rgba(239,68,68,.55); background: rgba(239,68,68,.16); color: #FCA5A5; }
     body.light .banner { color: #991B1B; background: #FEF2F2; }
     .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
-    @media (min-width: 680px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+    @media (min-width: 680px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
     .kpi { padding: 13px 14px; position: relative; overflow: hidden; }
     .kpi::after { content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
     .kpi.bad::after { background: linear-gradient(90deg, var(--bad), #F97316); }
@@ -81,7 +81,8 @@
     .item.spike .bar > span { background: linear-gradient(90deg, var(--bad), #F97316); }
     .sectors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     @media (min-width: 600px) { .sectors { grid-template-columns: repeat(3, 1fr); } }
-    .sec { background: var(--card2); border: 1px solid var(--border); border-radius: 11px; padding: 10px; }
+    .sec { background: var(--card2); border: 1px solid var(--border); border-radius: 11px; padding: 10px; cursor: pointer; transition: transform .12s, border-color .15s; }
+    .sec:active, .sec.active { transform: scale(.97); border-color: var(--cyan); }
     .sec.down { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.09); }
     .btn { background: linear-gradient(135deg, #2563EB, #06B6D4); color: #fff; border: none; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .btn.ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
@@ -119,6 +120,7 @@
       </div>
     </div>
     <div style="display:flex;gap:7px;align-items:center">
+      <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
       <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
       <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Theme">☀</button>
       <button class="icon-btn" onclick="openSetup()" title="API Settings">⚙</button>
@@ -140,7 +142,7 @@
         </div>
         <div>
           <div class="card-t">System Health Index</div>
-          <div class="i-meta" id="healthDesc">Live monitoring from Daily issues Google Sheet (Core Services, Cash Wallets & Field Groups).</div>
+          <div class="i-meta" id="healthDesc">Live monitoring complaints & service issues</div>
         </div>
       </div>
     </div>
@@ -162,6 +164,7 @@
         <span class="card-t">🚨 Open Outages</span>
         <span class="pill down" id="openBadge">0 Open</span>
       </div>
+      <div id="sectorFilterBar" style="display:none;margin-bottom:9px"></div>
       <input class="search" id="outageSearch" placeholder="Search service, reason, ticket…" oninput="renderOutages()">
       <div class="list" id="outageList"></div>
     </div>
@@ -179,21 +182,12 @@
     </div>
   </section>
 
-  <!-- VIEW 4: COMPLAINTS FEED -->
-  <section class="view" id="view-feed">
-    <div class="glass card">
-      <div class="card-h"><span class="card-t">💬 Field Complaints Feed</span><span class="pill info" id="feedCount">0</span></div>
-      <input class="search" id="feedSearch" placeholder="Search core problem, group, category…" oninput="renderFeed()">
-      <div class="list" id="feedList"></div>
-    </div>
-  </section>
 </div>
 
 <nav class="bottom-nav">
   <button class="nav-btn active" id="nav-overview" onclick="switchView('overview')"><span class="nav-ico">📊</span><span>Overview</span></button>
   <button class="nav-btn" id="nav-outages" onclick="switchView('outages')"><span class="nav-ico">🚨</span><span>Outages</span></button>
   <button class="nav-btn" id="nav-radar" onclick="switchView('radar')"><span class="nav-ico">🎯</span><span>Radar</span></button>
-  <button class="nav-btn" id="nav-feed" onclick="switchView('feed')"><span class="nav-ico">💬</span><span>Feed</span></button>
 </nav>
 
 <div class="modal-bg" id="setupModal">
@@ -214,6 +208,7 @@
   const API_KEY = 'damen_ops_api_url';
   let apiUrl = localStorage.getItem(API_KEY) || '';
   let state = null;
+  let selectedSector = '';
   let charts = { health: null, trend: null, cat: null };
 
   if ('serviceWorker' in navigator) {
@@ -227,8 +222,18 @@
     document.getElementById('themeBtn').textContent = document.body.classList.contains('light') ? '🌙' : '☀';
     if (state) renderCharts(state);
   }
+
+  function filterBySector(name) {
+    selectedSector = name;
+    renderOutages();
+    switchView('outages');
+  }
+  function clearSectorFilter() {
+    selectedSector = '';
+    renderOutages();
+  }
   function switchView(name) {
-    ['overview','outages','radar','feed'].forEach(v => {
+    ['overview','outages','radar'].forEach(v => {
       document.getElementById('view-' + v).classList.toggle('active', v === name);
       document.getElementById('nav-' + v).classList.toggle('active', v === name);
     });
@@ -253,6 +258,28 @@
     loadData();
   }
 
+
+  function exportOpenOutages() {
+    if (!state || !state.openItems || !state.openItems.length) {
+      toast('لا توجد خدمات واقفة حالياً للتصدير');
+      return;
+    }
+    const headers = ['Service', 'Sector', 'Type', 'Started', 'Duration', 'Reason', 'Status', 'Ticket'];
+    const rows = [headers].concat(state.openItems.map(x => [
+      x.name, x.sector, x.type, x.outLabel, x.durationText, x.reason, x.statusRaw, x.ticket
+    ]));
+    const csv = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    a.download = 'damen_open_outages_' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    toast('تم تصدير ' + state.openItems.length + ' خدمة واقفة!');
+  }
   function copyEscalation(idx) {
     const x = (state && state.openItems) ? state.openItems[idx] : null;
     if (!x) return;
@@ -307,7 +334,14 @@
   function renderOutages() {
     if (!state) return;
     const q = (document.getElementById('outageSearch').value || '').toLowerCase().trim();
-    const rows = state.openItems.filter(x => !q || (x.name + x.sector + x.reason + x.ticket).toLowerCase().includes(q));
+    const fBar = document.getElementById('sectorFilterBar');
+    if (selectedSector) {
+      fBar.style.display = 'block';
+      fBar.innerHTML = '<button class="btn ghost" style="padding:5px 10px;font-size:11px" onclick="clearSectorFilter()">Filtered: <b>' + esc(selectedSector) + '</b> ✕ Clear</button>';
+    } else {
+      fBar.style.display = 'none';
+    }
+    const rows = state.openItems.filter(x => (!selectedSector || x.sector === selectedSector) && (!q || (x.name + x.sector + x.reason + x.ticket).toLowerCase().includes(q)));
     document.getElementById('openBadge').textContent = state.openItems.length + ' Open';
     if (!rows.length) {
       document.getElementById('outageList').innerHTML = '<div class="empty">🎉 All clear — zero open outages!</div>';
@@ -360,9 +394,9 @@
       '<div class="glass kpi"><div class="kpi-l">Reps Today</div><div class="kpi-v">' + k.uniqueRepsToday + '</div><div class="kpi-s">' + k.complaintsToday + ' core msgs</div></div>';
 
     document.getElementById('sectors').innerHTML = data.sectors.map(s =>
-      '<div class="sec ' + (s.status === 'down' ? 'down' : '') + '">' +
+      '<div class="sec ' + (s.status === 'down' ? 'down' : '') + (selectedSector === s.name ? ' active' : '') + '" onclick="filterBySector(\'' + esc(s.name).replace(/'/g, "\\'") + '\')">' +
         '<div class="i-top"><span style="font-size:11.5px;font-weight:700">' + esc(s.name) + '</span><span class="pill ' + (s.status === 'down' ? 'down' : 'ok') + '">' + (s.status === 'down' ? s.active : 'OK') + '</span></div>' +
-        '<div class="i-meta" style="font-size:10.5px">Today: ' + s.todayCount + '</div>' +
+        '<div class="i-meta" style="font-size:10.5px">Today: ' + s.todayCount + ' • Tap to view</div>' +
       '</div>'
     ).join('');
 
@@ -380,7 +414,6 @@
 
     renderCharts(data);
     renderOutages();
-    renderFeed();
   }
 
   async function loadData() {
