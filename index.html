@@ -170,17 +170,56 @@
     .sc-row:active { border-color: var(--cyan); }
     .sc-bar { height: 6px; border-radius: 999px; background: rgba(148,163,184,.18); overflow: hidden; margin-top: 6px; }
     .sc-bar > span { display: block; height: 100%; border-radius: 999px; }
+    .top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+    .tw-select-wrap { position: relative; flex-shrink: 0; }
+    .tw-select {
+      appearance: none; -webkit-appearance: none;
+      background: linear-gradient(135deg, rgba(37,99,235,.18), rgba(6,182,212,.18));
+      border: 1px solid rgba(6,182,212,.45);
+      color: var(--text);
+      font-size: 11.5px; font-weight: 800;
+      padding: 7px 26px 7px 11px;
+      border-radius: 11px;
+      cursor: pointer; outline: none;
+      min-width: 96px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .tw-select:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(6,182,212,.18); }
+    .tw-select option { background: #0B1220; color: #F8FAFC; }
+    body.light .tw-select option { background: #FFFFFF; color: #0F172A; }
+    .tw-select-wrap::after {
+      content: '▾'; position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+      font-size: 10px; color: var(--cyan); pointer-events: none;
+    }
+    @media (min-width: 720px) {
+      .top-row { width: auto; flex: 1; justify-content: flex-start; gap: 14px; }
+    }
+    .dual-health { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .h-card { padding: 13px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .h-title { font-size: 11.5px; font-weight: 800; margin-bottom: 6px; }
+    .h-sub { font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
     .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
 <div class="app">
   <div class="topbar glass">
-    <div class="brand">
-      <div class="logo">D</div>
-      <div style="min-width:0">
-        <div class="title">Damen Ops</div>
-        <div class="sub"><span class="dot" id="globalDot"></span><span id="statusText">Ready</span></div>
+    <div class="top-row">
+      <div class="brand">
+        <div class="logo">D</div>
+        <div style="min-width:0">
+          <div class="title">Damen Ops</div>
+          <div class="sub"><span class="dot" id="globalDot"></span><span id="statusText">Ready</span></div>
+        </div>
+      </div>
+      <div class="tw-select-wrap" title="Time Window Filter">
+        <select id="timeWinSelect" class="tw-select" onchange="setTimeWindow(Number(this.value))" aria-label="Time window filter">
+          <option value="0" selected>⏱ Today</option>
+          <option value="5">⏱ آخر 5 د</option>
+          <option value="10">⏱ آخر 10 د</option>
+          <option value="15">⏱ آخر 15 د</option>
+          <option value="30">⏱ آخر 30 د</option>
+        </select>
       </div>
     </div>
     <div class="top-actions">
@@ -197,19 +236,28 @@
 
   <!-- VIEW 1: OVERVIEW -->
   <section class="view active" id="view-overview">
-    <div class="glass card">
-      <div class="health-row">
+    <div class="dual-health">
+      <div class="glass h-card">
+        <div class="h-title">⚙️ صحة الخدمات</div>
         <div class="gauge">
-          <canvas id="healthChart"></canvas>
+          <canvas id="svcHealthChart"></canvas>
           <div class="gauge-c">
-            <div class="gauge-n" id="healthNum">--%</div>
-            <div class="gauge-lbl" id="healthLbl">Health</div>
+            <div class="gauge-n" id="svcHealthNum">--%</div>
+            <div class="gauge-lbl" id="svcHealthLbl">OK</div>
           </div>
         </div>
-        <div>
-          <div class="card-t">System Health Index</div>
-          <div class="i-meta" id="healthDesc">Live monitoring complaints & service issues</div>
+        <div class="h-sub" id="svcHealthSub">Open outages status</div>
+      </div>
+      <div class="glass h-card">
+        <div class="h-title">💬 مؤشر الشكاوى</div>
+        <div class="gauge">
+          <canvas id="cmpHealthChart"></canvas>
+          <div class="gauge-c">
+            <div class="gauge-n" id="cmpHealthNum">--%</div>
+            <div class="gauge-lbl" id="cmpHealthLbl">CALM</div>
+          </div>
         </div>
+        <div class="h-sub" id="cmpHealthSub">Complaints load</div>
       </div>
     </div>
     <div class="kpis" id="kpis"></div>
@@ -253,7 +301,13 @@
       <div class="chart-box"><canvas id="catChart"></canvas></div>
     </div>
     <div class="glass card">
-      <div class="card-h"><span class="card-t">🔥 Pre-Outage Radar (30m)</span><span class="sub">1 rep = 1 count</span></div>
+      <div class="card-h">
+        <span class="card-t">🔥 Pre-Outage Radar</span>
+        <div class="sc-tabs">
+          <button class="sc-tab active" id="rf-rep" onclick="setRadarFilter('repeated')">2+ Reps</button>
+          <button class="sc-tab" id="rf-all" onclick="setRadarFilter('all')">All</button>
+        </div>
+      </div>
       <div class="list" id="radarList"></div>
     </div>
   </section>
@@ -373,7 +427,7 @@
 <script>
   const API_KEY = 'damen_ops_api_url';
   // ضع رابط Apps Script Web App هنا (ينتهي بـ /exec) عشان يفتح عند أي حد في التيم فوراً بدون إعدادات!
-  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxs40R1JiYzk3oKrB_QP1alcbR51vBcd0WAVkDc9gsxq9Ar25lCGW2lIm9Tu2t3t7YS/exec';
+  const DEFAULT_API_URL = '';
   let apiUrl = localStorage.getItem(API_KEY) || normalizeApiUrlInit_(DEFAULT_API_URL);
   function normalizeApiUrlInit_(u) {
     let url = String(u || '').trim();
@@ -383,7 +437,9 @@
   }
   let state = null;
   let selectedSector = '';
-  let charts = { health: null, trend: null, cat: null };
+  let timeWindowMin = 0;
+  let radarFilterMode = 'repeated';
+  let charts = { svcHealth: null, cmpHealth: null, trend: null, cat: null };
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -627,6 +683,66 @@
   }
   function closeScHist() { document.getElementById('scHistModal').classList.remove('show'); }
 
+
+
+  function setRadarFilter(mode) {
+    radarFilterMode = mode;
+    document.getElementById('rf-rep').classList.toggle('active', mode === 'repeated');
+    document.getElementById('rf-all').classList.toggle('active', mode === 'all');
+    if (state) render(state);
+  }
+  function setTimeWindow(mins) {
+    timeWindowMin = Number(mins) || 0;
+    const sel = document.getElementById('timeWinSelect');
+    if (sel && Number(sel.value) !== timeWindowMin) sel.value = String(timeWindowMin);
+    if (state) render(state);
+  }
+
+  function parseHmToday_(hmStr) {
+    const m = String(hmStr || '').match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const now = new Date();
+    // Convert current time to Cairo hour/min for accurate delta
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now);
+      const ch = Number(parts.find(p => p.type === 'hour').value);
+      const cm = Number(parts.find(p => p.type === 'minute').value);
+      const rowTotal = Number(m[1]) * 60 + Number(m[2]);
+      const nowTotal = ch * 60 + cm;
+      return nowTotal - rowTotal; // minutes ago
+    } catch (e) {
+      const rowTotal = Number(m[1]) * 60 + Number(m[2]);
+      const nowTotal = now.getHours() * 60 + now.getMinutes();
+      return nowTotal - rowTotal;
+    }
+  }
+
+  function getWindowStats(data, mins) {
+    if (!data) return { msgs: 0, uniqueReps: 0, cats: {} };
+    if (!mins || mins <= 0) {
+      return {
+        msgs: data.kpis.complaintsToday || 0,
+        uniqueReps: data.kpis.uniqueRepsToday || 0,
+        cats: null
+      };
+    }
+    const list = data.recentComplaints || [];
+    const reps = {};
+    const cats = {};
+    let msgs = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const ago = parseHmToday_(r.time);
+      if (ago === null || ago < -2 || ago > mins) continue;
+      msgs++;
+      reps[String(r.sender || '').toLowerCase()] = true;
+      if (!cats[r.category]) cats[r.category] = { msgs: 0, reps: {} };
+      cats[r.category].msgs++;
+      cats[r.category].reps[String(r.sender || '').toLowerCase()] = true;
+    }
+    return { msgs: msgs, uniqueReps: Object.keys(reps).length, cats: cats };
+  }
+
   function switchView(name) {
     ['overview','outages','radar','search'].forEach(v => {
       document.getElementById('view-' + v).classList.toggle('active', v === name);
@@ -687,16 +803,38 @@
     const isLight = document.body.classList.contains('light');
     const txt = isLight ? '#334155' : '#CBD5E1';
     const grid = isLight ? 'rgba(15,23,42,.08)' : 'rgba(148,163,184,.12)';
-    const score = data.healthScore || 100;
-    const scColor = score >= 85 ? '#10B981' : (score >= 60 ? '#F59E0B' : '#EF4444');
-    document.getElementById('healthNum').textContent = score + '%';
-    document.getElementById('healthNum').style.color = scColor;
-    document.getElementById('healthLbl').textContent = score >= 85 ? 'Healthy' : (score >= 60 ? 'Watch' : 'Alert');
+    // 1. Services Health Gauge (based ONLY on open & overdue outages)
+    const k = data.kpis;
+    const svcScore = Math.max(5, Math.min(100, 100 - (k.openTotal * 18) - (k.overdueCount * 12)));
+    const svcColor = svcScore >= 85 ? '#10B981' : (svcScore >= 60 ? '#F59E0B' : '#EF4444');
+    document.getElementById('svcHealthNum').textContent = svcScore + '%';
+    document.getElementById('svcHealthNum').style.color = svcColor;
+    document.getElementById('svcHealthLbl').textContent = k.openTotal === 0 ? 'OK' : (svcScore >= 60 ? 'WATCH' : 'ALERT');
+    document.getElementById('svcHealthSub').textContent = k.openTotal === 0 ? 'كل الخدمات شغالة' : (k.openTotal + ' خدمة واقفة الآن');
 
-    if (charts.health) charts.health.destroy();
-    charts.health = new Chart(document.getElementById('healthChart'), {
+    if (charts.svcHealth) charts.svcHealth.destroy();
+    charts.svcHealth = new Chart(document.getElementById('svcHealthChart'), {
       type: 'doughnut',
-      data: { datasets: [{ data: [score, Math.max(0, 100 - score)], backgroundColor: [scColor, isLight ? '#E2E8F0' : 'rgba(148,163,184,.15)'], borderWidth: 0, borderRadius: 6 }] },
+      data: { datasets: [{ data: [svcScore, Math.max(0, 100 - svcScore)], backgroundColor: [svcColor, isLight ? '#E2E8F0' : 'rgba(148,163,184,.15)'], borderWidth: 0, borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+    });
+
+    // 2. Complaints Health Gauge (based ONLY on complaints within selected time window)
+    const wStats = getWindowStats(data, timeWindowMin);
+    const cmpPenalty = timeWindowMin > 0
+      ? (wStats.uniqueReps * 14)
+      : Math.min(90, Math.round((k.activeSpikesCount * 28) + (wStats.uniqueReps * 0.8)));
+    const cmpScore = Math.max(5, Math.min(100, 100 - cmpPenalty));
+    const cmpColor = cmpScore >= 80 ? '#10B981' : (cmpScore >= 55 ? '#F59E0B' : '#EF4444');
+    document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
+    document.getElementById('cmpHealthNum').style.color = cmpColor;
+    document.getElementById('cmpHealthLbl').textContent = cmpScore >= 80 ? 'CALM' : (cmpScore >= 55 ? 'BUSY' : 'HIGH');
+    document.getElementById('cmpHealthSub').textContent = (timeWindowMin > 0 ? 'آخر ' + timeWindowMin + ' د: ' : 'اليوم: ') + wStats.uniqueReps + ' مندوب / ' + wStats.msgs + ' شكوى';
+
+    if (charts.cmpHealth) charts.cmpHealth.destroy();
+    charts.cmpHealth = new Chart(document.getElementById('cmpHealthChart'), {
+      type: 'doughnut',
+      data: { datasets: [{ data: [cmpScore, Math.max(0, 100 - cmpScore)], backgroundColor: [cmpColor, isLight ? '#E2E8F0' : 'rgba(148,163,184,.15)'], borderWidth: 0, borderRadius: 6 }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
     });
 
@@ -786,7 +924,7 @@
       '<div class="glass kpi ' + (k.openTotal > 0 ? 'bad' : 'ok') + '"><div class="kpi-l">Open Outages</div><div class="kpi-v">' + k.openTotal + '</div><div class="kpi-s">Core ' + k.openCore + ' • Cash ' + k.openCash + '</div></div>' +
       '<div class="glass kpi ' + (k.overdueCount > 0 ? 'warn' : 'ok') + '"><div class="kpi-l">Overdue &gt;60m</div><div class="kpi-v">' + k.overdueCount + '</div><div class="kpi-s">Past SLA target</div></div>' +
       '<div class="glass kpi ok"><div class="kpi-l">Avg MTTR</div><div class="kpi-v">' + esc(k.avgMttrText) + '</div><div class="kpi-s">Solved: ' + k.todaySolved + '/' + k.todayTotal + '</div></div>' +
-      '<div class="glass kpi"><div class="kpi-l">Reps Today</div><div class="kpi-v">' + k.uniqueRepsToday + '</div><div class="kpi-s">' + k.complaintsToday + ' core msgs</div></div>';
+      '<div class="glass kpi"><div class="kpi-l">' + (timeWindowMin > 0 ? 'Reps (' + timeWindowMin + 'm)' : 'Reps Today') + '</div><div class="kpi-v">' + getWindowStats(data, timeWindowMin).uniqueReps + '</div><div class="kpi-s">' + getWindowStats(data, timeWindowMin).msgs + ' core msgs</div></div>';
 
     document.getElementById('sectors').innerHTML = data.sectors.map(s =>
       '<div class="sec ' + (s.status === 'down' ? 'down' : '') + (selectedSector === s.name ? ' active' : '') + '" onclick="filterBySector(\'' + esc(s.name).replace(/'/g, "\\'") + '\')">' +
@@ -795,17 +933,33 @@
       '</div>'
     ).join('');
 
-    const maxM = Math.max(1, ...data.complaintCategories.map(c => c.todayMsgs));
-    document.getElementById('radarList').innerHTML = data.complaintCategories.map(c => {
-      const pct = Math.min(100, Math.round((c.todayMsgs / maxM) * 100));
-      const badge = c.pulse === 'spike' ? '<span class="pill down">🔥 ' + c.winUniqueReps + ' reps</span>' :
-                    (c.pulse === 'elevated' ? '<span class="pill warn">⚡ ' + c.winUniqueReps + ' reps</span>' : '<span class="pill ok">Calm</span>');
-      return '<div class="item ' + (c.pulse === 'spike' ? 'spike' : '') + '">' +
-        '<div class="i-top"><span class="i-title" dir="auto">' + esc(c.name) + '</span>' + badge + '</div>' +
-        '<div class="i-meta">Today: <b>' + c.todayUniqueReps + '</b> unique reps • ' + c.todayMsgs + ' core msgs</div>' +
-        '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
-      '</div>';
-    }).join('');
+    const ws = getWindowStats(data, timeWindowMin);
+    const maxM = Math.max(1, ...data.complaintCategories.map(c => timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? ws.cats[c.name].msgs : 0) : c.todayMsgs));
+    const radarItems = data.complaintCategories.map(c => {
+      const cMsgs = timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? ws.cats[c.name].msgs : 0) : c.todayMsgs;
+      const cReps = timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? Object.keys(ws.cats[c.name].reps).length : 0) : c.todayUniqueReps;
+      const isSpike = timeWindowMin > 0 ? cReps >= 3 : c.pulse === 'spike';
+      const isWatch = timeWindowMin > 0 ? cReps === 2 : c.pulse === 'elevated';
+      return { c, cMsgs, cReps, isSpike, isWatch };
+    }).filter(x => radarFilterMode === 'all' || x.cReps >= 2 || x.isSpike);
+
+    if (!radarItems.length) {
+      document.getElementById('radarList').innerHTML = '<div class="empty">✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + (timeWindowMin > 0 ? 'في آخر ' + timeWindowMin + ' دقيقة.' : 'النهاردة.') + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل التصنيفات.</span></div>';
+    } else {
+      document.getElementById('radarList').innerHTML = radarItems.map(x => {
+        const c = x.c;
+        const pct = Math.min(100, Math.round((x.cMsgs / maxM) * 100));
+        const badge = x.isSpike ? '<span class="pill down">🔥 ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' :
+                      (x.isWatch ? '<span class="pill warn">⚡ ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' : '<span class="pill ok">Calm</span>');
+        const grps = (c.groups && c.groups.length) ? '<div class="i-meta" dir="auto" style="font-size:10.5px;margin-top:2px">📍 ' + esc(c.groups.slice(0, 3).join(' • ')) + '</div>' : '';
+        return '<div class="item ' + (x.isSpike ? 'spike' : '') + '">' +
+          '<div class="i-top"><span class="i-title" dir="auto">' + esc(c.name) + '</span>' + badge + '</div>' +
+          '<div class="i-meta">' + (timeWindowMin > 0 ? 'آخر ' + timeWindowMin + ' د: ' : 'Today: ') + '<b>' + x.cReps + '</b> unique reps • ' + x.cMsgs + ' core msgs</div>' +
+          grps +
+          '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
+        '</div>';
+      }).join('');
+    }
 
     renderCharts(data);
     renderOutages();
