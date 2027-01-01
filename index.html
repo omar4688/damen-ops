@@ -322,6 +322,17 @@
   </div>
 </div>
 
+<div class="modal-bg" id="scHistModal" onclick="if(event.target===this)closeScHist()">
+  <div class="glass modal" style="max-width:500px;max-height:82vh;display:flex;flex-direction:column">
+    <div class="card-h" style="margin-bottom:8px">
+      <h3 style="margin:0" id="scHistTitle">Sector History</h3>
+      <button class="btn ghost" style="padding:6px 10px;font-size:11px" onclick="closeScHist()">✕</button>
+    </div>
+    <p id="scHistSub" style="margin-bottom:10px"></p>
+    <div class="list" id="scHistList" style="overflow-y:auto;padding-right:2px"></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="setupModal">
   <div class="glass modal">
     <h3>🔗 Connect Damen Ops API</h3>
@@ -574,7 +585,7 @@
     el.innerHTML = shown.map(x => {
       const col = x.uptimePct >= 99 ? '#10B981' : (x.uptimePct >= 95 ? '#F59E0B' : '#EF4444');
       const pillCls = x.uptimePct >= 99 ? 'ok' : (x.uptimePct >= 95 ? 'warn' : 'down');
-      return '<div class="sc-row" onclick="filterBySector(\'' + esc(x.name).replace(/'/g, "\\'") + '\')">' +
+      return '<div class="sc-row" onclick="openScorecardHistory(\'' + esc(x.name).replace(/'/g, "\\'") + '\')">' +
         '<div class="i-top">' +
           '<span style="font-size:12.5px;font-weight:700">' + esc(x.name) + '</span>' +
           '<span class="pill ' + pillCls + '">' + x.uptimePct.toFixed(2) + '%</span>' +
@@ -584,6 +595,30 @@
       '</div>';
     }).join('');
   }
+
+
+  function openScorecardHistory(sectorName) {
+    if (!state || !state.scorecard) return;
+    const list = scorecardDays === 30 ? (state.scorecard.d30 || []) : (state.scorecard.d7 || []);
+    const sec = list.find(x => x.name === sectorName);
+    if (!sec) return;
+    document.getElementById('scHistTitle').textContent = '📊 ' + sec.name + ' (' + scorecardDays + 'D)';
+    document.getElementById('scHistSub').textContent = 'Uptime: ' + sec.uptimePct.toFixed(2) + '% • ' + sec.incidents + ' incident(s) • Total Downtime: ' + sec.downtimeText;
+    const items = sec.recentIncidents || [];
+    const box = document.getElementById('scHistList');
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">' + (sec.incidents > 0 ? 'حدّث كود command_center في Apps Script لعرض تفاصيل الأعطال السابقة.' : '✅ مفيش أي أعطال مسجلة في القطاع ده خلال آخر ' + scorecardDays + ' يوم.') + '</div>';
+    } else {
+      box.innerHTML = items.map(it =>
+        '<div class="item ' + (it.isSolved ? '' : 'spike') + '">' +
+          '<div class="i-top"><span class="i-title">' + esc(it.name) + '</span><span class="pill ' + (it.isSolved ? 'ok' : 'down') + '">' + (it.isSolved ? '✅ ' : '🔴 ') + esc(it.durationText) + '</span></div>' +
+          '<div class="i-meta" dir="auto">' + esc(it.outLabel) + ' • ' + esc(it.statusRaw) + (it.ticket && it.ticket !== '—' ? ' • Ticket: ' + esc(it.ticket) : '') + (it.reason && it.reason !== '—' ? '<br>' + esc(it.reason) : '') + '</div>' +
+        '</div>'
+      ).join('');
+    }
+    document.getElementById('scHistModal').classList.add('show');
+  }
+  function closeScHist() { document.getElementById('scHistModal').classList.remove('show'); }
 
   function switchView(name) {
     ['overview','outages','radar','search'].forEach(v => {
@@ -1031,7 +1066,8 @@
     let speakText = '';
     let htmlText = '';
 
-    if (/واقف|واقعه|واقفة|اعطال|عطل|مفتوح|داون|down|outage/.test(n) && !/كود|تامين|فودافون|كهربا|مياه|غاز|اورنج|اتصالات/.test(n)) {
+    const isGeneralOutagesQ = /^(ايه |اي |هو )?(الخدمات |الخدمه |الاعطال |في |فيه )?(اللي |الي )?(واقفه|واقعه|مفتوحه|اعطال|عطل|داون)( حاليا| دلوقتي| النهارده| في السيستم)?\??$/.test(n) || (/(الاعطال|الخدمات)/.test(n) && /(واقف|مفتوح|عطل)/.test(n));
+    if (isGeneralOutagesQ) {
       if (!state.openItems.length) {
         speakText = 'كل الخدمات شغالة تمام دلوقتي، مفيش أي أعطال مفتوحة، ونسبة صحة السيستم ' + (state.healthScore || 100) + ' في المية.';
         htmlText = '<b>✅ كله شغال تمام!</b><br>مفيش أي أعطال مفتوحة حالياً. صحة السيستم: <b>' + (state.healthScore || 100) + '%</b>';
@@ -1054,13 +1090,42 @@
       speakText = 'نسبة صحة السيستم دلوقتي ' + (state.healthScore || 100) + ' في المية. اتحل النهاردة ' + k.todaySolved + ' من ' + k.todayTotal + ' عطل، ومتوسط وقت الحل ' + (k.avgMttrText === '—' ? 'غير متاح' : k.avgMttrText) + '.';
       htmlText = '<b>📊 ملخص السيستم:</b><br>• Health Index: <b>' + (state.healthScore || 100) + '%</b><br>• الأعطال المفتوحة: <b>' + k.openTotal + '</b><br>• اتحل النهاردة: <b>' + k.todaySolved + ' / ' + k.todayTotal + '</b><br>• متوسط الحل (MTTR): <b>' + esc(k.avgMttrText) + '</b>';
     } else {
-      // Search Services_Catalog by cleaned query
-      const cleanedQ = n.replace(/(هاتلي|هات|عايز|ممكن|ايه|اي|هو|كام|شغاله|شغالة|شغال|واقفه|واقفة|كود|خدمه|خدمة|الخدمه|الخدمة|بتاع|بتاعه|حاله|حالة)/g, ' ').replace(/\s+/g, ' ').trim() || n;
+      // Clean spoken Arabic filler words using word-level filtering (never slices inside words!)
+      const STOP_WORDS = {
+        'هاتلي':1,'هات':1,'عايز':1,'عاوز':1,'اعرف':1,'قولي':1,'ممكن':1,'لو':1,'سمحت':1,
+        'ايه':1,'اي':1,'هو':1,'هي':1,'دي':1,'ده':1,'كام':1,'كم':1,'فين':1,'ازاي':1,
+        'شغاله':1,'شغال':1,'بتشتغل':1,'واقفه':1,'واقف':1,'واقعه':1,'متوقفه':1,'متوقف':1,
+        'ولا':1,'لا':1,'مش':1,'لأ':1,'دلوقتي':1,'حاليا':1,'النهارده':1,'اليوم':1,'في':1,'من':1,'علي':1,'عن':1,
+        'كود':1,'اكواد':1,'الكود':1,'خدمه':1,'الخدمه':1,'خدمات':1,'الخدمات':1,'بتاع':1,'بتاعه':1,'بتاعت':1,
+        'حاله':1,'حالتها':1,'الحاله':1,'اخبار':1,'وضع':1,'الوضع':1,'اذا':1,'كانت':1,'كان':1,'ان':1,'الي':1,'اللي':1
+      };
+      const tokens = n.replace(/[؟?!.,،:؛]/g, ' ').split(/\s+/).filter(t => t.length >= 2 && !STOP_WORDS[t]);
+      const cleanedQ = tokens.join(' ').trim() || n;
       const cat = state.catalog || [];
-      const hits = cat.filter(it => {
-        const hay = normAr(it.c + ' ' + it.n + ' ' + it.b + ' ' + it.p);
-        return hay.indexOf(cleanedQ) !== -1 || cleanedQ.split(' ').filter(t => t.length >= 2).every(t => hay.indexOf(t) !== -1);
-      }).slice(0, 8);
+
+      // 3-tier matching so spoken Arabic queries always find the exact service/biller
+      const t1 = [], t2 = [], t3 = [];
+      for (let i = 0; i < cat.length; i++) {
+        const it = cat[i];
+        const hay = normAr(it.c + ' ' + it.n + ' ' + it.b + ' ' + it.p + ' ' + it.s);
+        const nameN = normAr(it.n);
+        const billerN = normAr(it.b);
+        if (normAr(it.c) === cleanedQ || (cleanedQ.length >= 3 && (nameN.indexOf(cleanedQ) !== -1 || billerN.indexOf(cleanedQ) !== -1))) {
+          t1.push(it);
+        } else if (tokens.length && tokens.every(t => hay.indexOf(t) !== -1)) {
+          t2.push(it);
+        } else if (tokens.length >= 2) {
+          let score = 0;
+          for (let j = 0; j < tokens.length; j++) {
+            const tk = tokens[j];
+            // Also match without leading "ل" or "ال" (e.g. لتامينات -> تامينات)
+            const alt = tk.replace(/^لال/, '').replace(/^ال/, '').replace(/^ل/, '');
+            if (hay.indexOf(tk) !== -1 || (alt.length >= 3 && hay.indexOf(alt) !== -1)) score++;
+          }
+          if (score >= Math.ceil(tokens.length * 0.6)) t3.push({ it: it, score: score });
+        }
+      }
+      const hits = (t1.length ? t1.concat(t2) : (t2.length ? t2 : t3.sort((a,b) => b.score - a.score).map(x => x.it))).slice(0, 8);
       if (hits.length) {
         const first = hits[0];
         const o0 = findOpenMatch(first);
