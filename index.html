@@ -36,7 +36,7 @@
     .glass { background: var(--card); border: 1px solid var(--border); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
     .topbar { display: flex; flex-direction: column; align-items: stretch; padding: 12px 14px; margin-bottom: 12px; gap: 11px; }
     .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-    .top-actions { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; width: 100%; }
+    .top-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; width: 100%; }
     .top-actions .icon-btn { width: 100%; height: 38px; border-radius: 11px; font-size: 16px; }
     @media (min-width: 640px) {
       .topbar { flex-direction: row; justify-content: space-between; align-items: center; }
@@ -190,7 +190,6 @@
       <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
       <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
       <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Theme">☀</button>
-      <button class="icon-btn" onclick="openSetup()" title="API Settings">⚙</button>
     </div>
   </div>
 
@@ -373,7 +372,15 @@
 
 <script>
   const API_KEY = 'damen_ops_api_url';
-  let apiUrl = localStorage.getItem(API_KEY) || '';
+  // ضع رابط Apps Script Web App هنا (ينتهي بـ /exec) عشان يفتح عند أي حد في التيم فوراً بدون إعدادات!
+  const DEFAULT_API_URL = '';
+  let apiUrl = localStorage.getItem(API_KEY) || normalizeApiUrlInit_(DEFAULT_API_URL);
+  function normalizeApiUrlInit_(u) {
+    let url = String(u || '').trim();
+    if (!url || !url.startsWith('https://')) return '';
+    if (url.indexOf('api=1') === -1) url += (url.indexOf('?') === -1 ? '?' : '&') + 'api=1';
+    return url;
+  }
   let state = null;
   let selectedSector = '';
   let charts = { health: null, trend: null, cat: null };
@@ -805,7 +812,7 @@
   }
 
   async function loadData() {
-    if (!apiUrl) { openSetup(); return; }
+    if (!apiUrl) { document.getElementById('statusText').textContent = 'Set DEFAULT_API_URL'; return; }
     document.getElementById('statusText').textContent = 'Syncing…';
     try {
       const resp = await fetch(apiUrl, { cache: 'no-store' });
