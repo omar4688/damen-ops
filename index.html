@@ -46,7 +46,7 @@
     .banner { display: none; padding: 11px 14px; border-radius: 13px; margin-bottom: 12px; font-size: 12px; font-weight: 700; border: 1px solid rgba(239,68,68,.55); background: rgba(239,68,68,.16); color: #FCA5A5; }
     body.light .banner { color: #991B1B; background: #FEF2F2; }
     .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
-    @media (min-width: 680px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+    @media (min-width: 680px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
     .kpi { padding: 13px 14px; position: relative; overflow: hidden; }
     .kpi::after { content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
     .kpi.bad::after { background: linear-gradient(90deg, var(--bad), #F97316); }
@@ -106,6 +106,15 @@
     .input { width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text); padding: 11px 12px; border-radius: 10px; font-size: 12.5px; outline: none; margin-bottom: 12px; }
     .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(10px); background: #10B981; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 700; opacity: 0; transition: all .22s; pointer-events: none; z-index: 70; }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .biller-grp { background: var(--card2); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; margin-bottom: 10px; }
+    .biller-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 11px 13px; cursor: pointer; background: rgba(59,130,246,.08); border-bottom: 1px solid var(--border); }
+    .biller-hdr:active { background: rgba(59,130,246,.16); }
+    .biller-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+    .biller-body.collapsed { display: none; }
+    .svc-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); }
+    .svc-row.down { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.09); }
+    .svc-code { font-size: 11px; font-weight: 800; color: var(--cyan); font-variant-numeric: tabular-nums; margin-top: 3px; }
+    .svc-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
     .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -182,12 +191,24 @@
     </div>
   </section>
 
+  <!-- VIEW 4: SERVICE & CODE SEARCH -->
+  <section class="view" id="view-search">
+    <div class="glass card">
+      <div class="card-h">
+        <span class="card-t">🔍 Service & Code Search</span>
+        <span class="pill info" id="catalogCount">0</span>
+      </div>
+      <input class="search" id="catalogSearch" dir="auto" placeholder="اكتب اسم الخدمة أو الكود (مثلاً: مصر لتأمينات الحياة أو 321)..." oninput="renderCatalogSearch()">
+      <div id="catalogResults"><div class="empty">اكتب اسم الخدمة أو كودها لعرض حالتها الآن (شغالة / متوقفة) وكل الخدمات الفرعية تحتها.</div></div>
+    </div>
+  </section>
 </div>
 
 <nav class="bottom-nav">
   <button class="nav-btn active" id="nav-overview" onclick="switchView('overview')"><span class="nav-ico">📊</span><span>Overview</span></button>
   <button class="nav-btn" id="nav-outages" onclick="switchView('outages')"><span class="nav-ico">🚨</span><span>Outages</span></button>
   <button class="nav-btn" id="nav-radar" onclick="switchView('radar')"><span class="nav-ico">🎯</span><span>Radar</span></button>
+  <button class="nav-btn" id="nav-search" onclick="switchView('search')"><span class="nav-ico">🔍</span><span>Search</span></button>
 </nav>
 
 <div class="modal-bg" id="setupModal">
@@ -231,9 +252,167 @@
   function clearSectorFilter() {
     selectedSector = '';
     renderOutages();
+    document.getElementById('catalogCount').textContent = (data.catalog ? data.catalog.length : 0) + ' svc';
+    renderCatalogSearch();
   }
+
+  function normAr(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/[ًٌٍَُِّْـ]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function findOpenMatch(svc) {
+    if (!state || !state.openItems || !state.openItems.length) return null;
+    const svcCode = String(svc.c || '').trim();
+    const svcNameN = normAr(svc.n);
+    const svcBillerN = normAr(svc.b);
+    for (let i = 0; i < state.openItems.length; i++) {
+      const o = state.openItems[i];
+      const rawN = normAr(o.rawName || '');
+      const enN = normAr(o.name || '');
+      // 1. Exact code match in outage name
+      if (svcCode && svcCode.length >= 3 && (rawN.indexOf(svcCode) !== -1 || enN.indexOf(svcCode) !== -1)) {
+        return o;
+      }
+      // 2. Exact / substring name match (prefer specific service name over broad biller)
+      if (svcNameN && svcNameN.length >= 5 && rawN && (rawN.indexOf(svcNameN) !== -1 || svcNameN.indexOf(rawN) !== -1)) {
+        return o;
+      }
+      // 3. Token overlap for Arabic service names (at least 2 meaningful tokens in common)
+      if (svcNameN && rawN) {
+        const sToks = svcNameN.split(' ').filter(w => w.length >= 3 && w !== 'مصر' && w !== 'شركه' && w !== 'فواتير' && w !== 'شحن');
+        const rToks = rawN.split(' ').filter(w => w.length >= 3);
+        if (sToks.length >= 2) {
+          let hits = 0;
+          for (let j = 0; j < sToks.length; j++) {
+            if (rToks.indexOf(sToks[j]) !== -1) hits++;
+          }
+          if (hits >= Math.min(2, sToks.length)) return o;
+        }
+      }
+      // 4. Main biller fallback if outage names the exact biller broadly
+      if (svcBillerN && svcBillerN.length >= 8 && rawN && rawN === svcBillerN) {
+        return o;
+      }
+    }
+    return null;
+  }
+
+  function toggleBillerGroup(idx) {
+    const el = document.getElementById('bbody-' + idx);
+    if (el) el.classList.toggle('collapsed');
+  }
+
+  function renderCatalogSearch() {
+    const box = document.getElementById('catalogResults');
+    if (!box) return;
+    const cat = (state && state.catalog) ? state.catalog : [];
+    const qRaw = (document.getElementById('catalogSearch').value || '').trim();
+    if (!cat.length) {
+      box.innerHTML = '<div class="empty">تأكد من تحديث كود command_center في Apps Script ووجود تاب Services_Catalog.</div>';
+      return;
+    }
+    if (qRaw.length < 2) {
+      box.innerHTML = '<div class="empty">اكتب حرفين أو رقمين على الأقل (مثال: <b>مصر لتأمينات الحياة</b> أو <b>فودافون</b> أو كود الخدمة).</div>';
+      return;
+    }
+
+    const qN = normAr(qRaw);
+    const qTokens = qN.split(' ').filter(Boolean);
+
+    // 3-tier precision matching (same as Damen Ops Copilot):
+    // Tier 1: exact code OR exact phrase
+    // Tier 2: all tokens match across code + name + biller + provider + sector
+    // Tier 3: fallback partial token match (highest score)
+    const tier1 = [], tier2 = [], tier3 = [];
+    for (let i = 0; i < cat.length; i++) {
+      const it = cat[i];
+      const hay = normAr(it.c + ' ' + it.n + ' ' + it.b + ' ' + it.p + ' ' + it.s);
+      const codeN = normAr(it.c);
+      if (codeN === qN || (qRaw.length >= 3 && codeN.indexOf(qN) !== -1) ||
+          normAr(it.n).indexOf(qN) !== -1 || normAr(it.b).indexOf(qN) !== -1) {
+        tier1.push(it);
+      } else if (qTokens.every(t => hay.indexOf(t) !== -1)) {
+        tier2.push(it);
+      } else {
+        let score = 0;
+        for (let t = 0; t < qTokens.length; t++) {
+          if (qTokens[t].length >= 2 && hay.indexOf(qTokens[t]) !== -1) score++;
+        }
+        if (score >= 1 && qTokens.length > 1) tier3.push({ it: it, score: score });
+      }
+    }
+
+    let matches = tier1.length ? tier1.concat(tier2) : (tier2.length ? tier2 : tier3.sort((a,b) => b.score - a.score).map(x => x.it));
+    matches = matches.slice(0, 60);
+
+    if (!matches.length) {
+      box.innerHTML = '<div class="empty">مفيش خدمة أو كود مطابق لـ «' + esc(qRaw) + '».</div>';
+      return;
+    }
+
+    // Group matched services by Main Biller so multi-branch services stay clean & organized
+    const groups = {};
+    const groupOrder = [];
+    for (let i = 0; i < matches.length; i++) {
+      const it = matches[i];
+      const grpKey = it.b || it.p || it.s || 'خدمات أخرى';
+      if (!groups[grpKey]) {
+        groups[grpKey] = { title: grpKey, items: [], downCount: 0 };
+        groupOrder.push(grpKey);
+      }
+      const outage = findOpenMatch(it);
+      if (outage) groups[grpKey].downCount += 1;
+      groups[grpKey].items.push({ svc: it, outage: outage });
+    }
+
+    box.innerHTML = groupOrder.map((key, idx) => {
+      const g = groups[key];
+      const autoExpand = groupOrder.length <= 3 || g.downCount > 0 || g.items.length <= 4;
+      const gBadge = g.downCount > 0
+        ? '<span class="pill down">🔴 ' + g.downCount + ' متوقفة</span>'
+        : '<span class="pill ok">🟢 شغالة</span>';
+      const rowsHtml = g.items.map(row => {
+        const s = row.svc, o = row.outage;
+        const stBadge = o
+          ? '<span class="pill down">🔴 متوقفة</span>'
+          : '<span class="pill ok">🟢 شغالة</span>';
+        const meta = [s.s, s.p].filter(Boolean).join(' • ');
+        const downInfo = o
+          ? '<div class="svc-sub" style="color:#F87171">⏱ ' + esc(o.durationText) + ' • ' + esc(o.statusRaw) + (o.reason && o.reason !== '—' ? ' • ' + esc(o.reason) : '') + '</div>'
+          : '';
+        return '<div class="svc-row ' + (o ? 'down' : '') + '">' +
+          '<div style="min-width:0;flex:1" dir="auto">' +
+            '<div style="font-size:12.5px;font-weight:700">' + esc(s.n || '—') + '</div>' +
+            '<div class="svc-code">Code: ' + esc(s.c || '—') + '</div>' +
+            (meta ? '<div class="svc-sub">' + esc(meta) + '</div>' : '') +
+            downInfo +
+          '</div>' +
+          stBadge +
+        '</div>';
+      }).join('');
+
+      return '<div class="biller-grp">' +
+        '<div class="biller-hdr" onclick="toggleBillerGroup(' + idx + ')">' +
+          '<div style="min-width:0" dir="auto">' +
+            '<div style="font-size:13px;font-weight:800">' + esc(g.title) + '</div>' +
+            '<div class="svc-sub">' + g.items.length + ' خدمة / كود • اضغط للفتح/الطي</div>' +
+          '</div>' +
+          gBadge +
+        '</div>' +
+        '<div class="biller-body ' + (autoExpand ? '' : 'collapsed') + '" id="bbody-' + idx + '">' + rowsHtml + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
   function switchView(name) {
-    ['overview','outages','radar'].forEach(v => {
+    ['overview','outages','radar','search'].forEach(v => {
       document.getElementById('view-' + v).classList.toggle('active', v === name);
       document.getElementById('nav-' + v).classList.toggle('active', v === name);
     });
