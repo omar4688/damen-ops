@@ -373,7 +373,7 @@
 <script>
   const API_KEY = 'damen_ops_api_url';
   // ضع رابط Apps Script Web App هنا (ينتهي بـ /exec) عشان يفتح عند أي حد في التيم فوراً بدون إعدادات!
-  const DEFAULT_API_URL = '';
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxs40R1JiYzk3oKrB_QP1alcbR51vBcd0WAVkDc9gsxq9Ar25lCGW2lIm9Tu2t3t7YS/exec';
   let apiUrl = localStorage.getItem(API_KEY) || normalizeApiUrlInit_(DEFAULT_API_URL);
   function normalizeApiUrlInit_(u) {
     let url = String(u || '').trim();
