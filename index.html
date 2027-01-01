@@ -34,11 +34,18 @@
     }
     .app { max-width: 960px; margin: 0 auto; }
     .glass { background: var(--card); border: 1px solid var(--border); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; margin-bottom: 12px; gap: 10px; }
-    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar { display: flex; flex-direction: column; align-items: stretch; padding: 12px 14px; margin-bottom: 12px; gap: 11px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .top-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; width: 100%; }
+    .top-actions .icon-btn { width: 100%; height: 38px; border-radius: 11px; font-size: 16px; }
+    @media (min-width: 640px) {
+      .topbar { flex-direction: row; justify-content: space-between; align-items: center; }
+      .top-actions { display: flex; gap: 7px; width: auto; }
+      .top-actions .icon-btn { width: 38px; }
+    }
     .logo { width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0; background: linear-gradient(135deg, #2563EB, #06B6D4); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: #fff; }
     .title { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; animation: pulse 1.8s infinite; }
     .dot.down { background: var(--bad); } .dot.warn { background: var(--warn); }
     @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.28); } }
@@ -162,7 +169,7 @@
         <div class="sub"><span class="dot" id="globalDot"></span><span id="statusText">Ready</span></div>
       </div>
     </div>
-    <div style="display:flex;gap:7px;align-items:center">
+    <div class="top-actions">
       <button class="icon-btn" onclick="openHandover()" title="Smart Shift Handover">📝</button>
       <button class="icon-btn" onclick="enterWallboard()" title="TV / Wallboard Mode">📺</button>
       <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
