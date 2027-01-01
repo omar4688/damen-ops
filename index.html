@@ -36,7 +36,7 @@
     .glass { background: var(--card); border: 1px solid var(--border); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
     .topbar { display: flex; flex-direction: column; align-items: stretch; padding: 12px 14px; margin-bottom: 12px; gap: 11px; }
     .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-    .top-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; width: 100%; }
+    .top-actions { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; width: 100%; }
     .top-actions .icon-btn { width: 100%; height: 38px; border-radius: 11px; font-size: 16px; }
     @media (min-width: 640px) {
       .topbar { flex-direction: row; justify-content: space-between; align-items: center; }
@@ -156,6 +156,20 @@
     .ho-pre { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; max-height: 240px; overflow-y: auto; color: var(--text); margin: 10px 0 12px; }
     .ho-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
     @media (max-width: 480px) { .ho-row { grid-template-columns: 1fr; } }
+    .mic-orb { width: 84px; height: 84px; border-radius: 50%; margin: 8px auto 12px; border: none; cursor: pointer; background: linear-gradient(135deg, #2563EB, #06B6D4); color: #fff; font-size: 34px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 28px rgba(6,182,212,.38); transition: transform .15s; }
+    .mic-orb:active { transform: scale(.94); }
+    .mic-orb.listening { background: linear-gradient(135deg, #EF4444, #F97316); animation: micPulse 1.1s infinite; }
+    @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.55); } 50% { box-shadow: 0 0 0 18px rgba(239,68,68,0); } }
+    .v-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 8px 0 12px; }
+    .v-chip { background: var(--card2); border: 1px solid var(--border); color: var(--text); border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .v-ans { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.55; margin-top: 10px; }
+    .sc-tabs { display: flex; gap: 5px; }
+    .sc-tab { padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; border: 1px solid var(--border); background: var(--card2); color: var(--muted); cursor: pointer; }
+    .sc-tab.active { background: linear-gradient(135deg, #2563EB, #06B6D4); color: #fff; border-color: transparent; }
+    .sc-row { padding: 9px 11px; border-radius: 11px; background: var(--card2); border: 1px solid var(--border); cursor: pointer; }
+    .sc-row:active { border-color: var(--cyan); }
+    .sc-bar { height: 6px; border-radius: 999px; background: rgba(148,163,184,.18); overflow: hidden; margin-top: 6px; }
+    .sc-bar > span { display: block; height: 100%; border-radius: 999px; }
     .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -170,6 +184,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button class="icon-btn" onclick="openVoice()" title="Voice Ops Assistant" style="border-color:rgba(6,182,212,.5)">🎙️</button>
       <button class="icon-btn" onclick="openHandover()" title="Smart Shift Handover">📝</button>
       <button class="icon-btn" onclick="enterWallboard()" title="TV / Wallboard Mode">📺</button>
       <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
@@ -206,6 +221,16 @@
     <div class="glass card">
       <div class="card-h"><span class="card-t">🟢 Sector Health</span></div>
       <div class="sectors" id="sectors"></div>
+    </div>
+    <div class="glass card">
+      <div class="card-h">
+        <span class="card-t">🏆 Reliability &amp; Uptime Scorecard</span>
+        <div class="sc-tabs">
+          <button class="sc-tab active" id="sc-7" onclick="setScorecardDays(7)">7D</button>
+          <button class="sc-tab" id="sc-30" onclick="setScorecardDays(30)">30D</button>
+        </div>
+      </div>
+      <div class="list" id="scorecardList"><div class="empty">Loading uptime metrics…</div></div>
     </div>
   </section>
 
@@ -253,6 +278,28 @@
   <button class="nav-btn" id="nav-radar" onclick="switchView('radar')"><span class="nav-ico">🎯</span><span>Radar</span></button>
   <button class="nav-btn" id="nav-search" onclick="switchView('search')"><span class="nav-ico">🔍</span><span>Search</span></button>
 </nav>
+
+<div class="modal-bg" id="voiceModal" onclick="if(event.target===this)closeVoice()">
+  <div class="glass modal" style="max-width:460px;text-align:center">
+    <div class="card-h" style="margin-bottom:4px">
+      <h3 style="margin:0">🎙️ Damen Voice Assistant</h3>
+      <button class="btn ghost" style="padding:6px 10px;font-size:11px" onclick="closeVoice()">✕</button>
+    </div>
+    <p style="margin-bottom:6px">اضغط المايك واتكلم بالمصري أو اكتب سؤالك — هيرد عليك صوت وكارت من البيانات اللايف.</p>
+    <button class="mic-orb" id="micOrb" onclick="toggleVoiceMic()">🎙️</button>
+    <div class="i-meta" id="voiceStatus" style="margin-bottom:8px">اضغط المايك وابدأ الكلام</div>
+    <div class="v-chips">
+      <button class="v-chip" onclick="answerVoiceQuery('إيه الخدمات اللي واقفة دلوقتي؟')">إيه اللي واقف؟</button>
+      <button class="v-chip" onclick="answerVoiceQuery('إيه وضع الشكاوى والرادار؟')">وضع الشكاوى؟</button>
+      <button class="v-chip" onclick="answerVoiceQuery('حالة السيستم ومتوسط الحل؟')">حالة السيستم؟</button>
+    </div>
+    <div style="display:flex;gap:6px">
+      <input class="input" id="voiceTextInput" dir="auto" style="margin-bottom:0" placeholder="أو اكتب هنا: كود مصر لتأمينات الحياة..." onkeydown="if(event.key==='Enter')answerVoiceQuery(this.value)">
+      <button class="btn" onclick="answerVoiceQuery(document.getElementById('voiceTextInput').value)">اسأل</button>
+    </div>
+    <div class="v-ans" id="voiceAnswer" dir="auto" style="display:none;text-align:right"></div>
+  </div>
+</div>
 
 <div class="modal-bg" id="handoverModal" onclick="if(event.target===this)closeHandover()">
   <div class="glass modal" style="max-width:520px">
@@ -342,6 +389,7 @@
     renderOutages();
     document.getElementById('catalogCount').textContent = (data.catalog ? data.catalog.length : 0) + ' svc';
     renderCatalogSearch();
+    renderScorecard();
     if (wbOpen) renderWallboard();
   }
 
@@ -496,6 +544,43 @@
           gBadge +
         '</div>' +
         '<div class="biller-body ' + (autoExpand ? '' : 'collapsed') + '" id="bbody-' + idx + '">' + rowsHtml + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+
+  let scorecardDays = 7;
+  function setScorecardDays(d) {
+    scorecardDays = d;
+    document.getElementById('sc-7').classList.toggle('active', d === 7);
+    document.getElementById('sc-30').classList.toggle('active', d === 30);
+    renderScorecard();
+  }
+  function renderScorecard() {
+    const el = document.getElementById('scorecardList');
+    if (!el) return;
+    if (!state || !state.scorecard) {
+      el.innerHTML = '<div class="empty">حدّث كود command_center في Apps Script لتفعيل تقييم الـ Uptime.</div>';
+      return;
+    }
+    const list = scorecardDays === 30 ? (state.scorecard.d30 || []) : (state.scorecard.d7 || []);
+    const ranked = list.slice().sort((a, b) => a.uptimePct - b.uptimePct);
+    const active = ranked.filter(x => x.incidents > 0 || x.downtimeMins > 0);
+    const shown = (active.length ? active : ranked.slice(0, 6)).slice(0, 8);
+    if (!shown.length) {
+      el.innerHTML = '<div class="empty">🎉 100% Uptime across all sectors!</div>';
+      return;
+    }
+    el.innerHTML = shown.map(x => {
+      const col = x.uptimePct >= 99 ? '#10B981' : (x.uptimePct >= 95 ? '#F59E0B' : '#EF4444');
+      const pillCls = x.uptimePct >= 99 ? 'ok' : (x.uptimePct >= 95 ? 'warn' : 'down');
+      return '<div class="sc-row" onclick="filterBySector(\'' + esc(x.name).replace(/'/g, "\\'") + '\')">' +
+        '<div class="i-top">' +
+          '<span style="font-size:12.5px;font-weight:700">' + esc(x.name) + '</span>' +
+          '<span class="pill ' + pillCls + '">' + x.uptimePct.toFixed(2) + '%</span>' +
+        '</div>' +
+        '<div class="i-meta" style="margin-top:3px">' + x.incidents + ' incident' + (x.incidents === 1 ? '' : 's') + ' • Downtime: <b>' + esc(x.downtimeText) + '</b>' + (x.openNow > 0 ? ' • <span style="color:#F87171">' + x.openNow + ' open now</span>' : '') + '</div>' +
+        '<div class="sc-bar"><span style="width:' + Math.max(4, x.uptimePct) + '%;background:' + col + '"></span></div>' +
       '</div>';
     }).join('');
   }
@@ -873,6 +958,126 @@
     if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; }
     w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Damen Ops — Shift Handover</title><style>body{font-family:Segoe UI,Arial,sans-serif;padding:28px;color:#0F172A;line-height:1.6;}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8FAFC;border:1px solid #CBD5E1;padding:18px;border-radius:10px;}h2{margin:0 0 12px;color:#1E40AF;}</style></head><body><h2>Damen Electronic Payments — Shift Handover Report</h2><pre dir="auto">' + esc(lastHandoverText) + '</pre><script>window.onload=function(){window.print();}<\/script></body></html>');
     w.document.close();
+  }
+
+
+  let recognition = null, isListening = false;
+  function openVoice() {
+    if (!state) { toast('استنى تحميل البيانات الأول'); return; }
+    document.getElementById('voiceModal').classList.add('show');
+    document.getElementById('voiceStatus').textContent = 'اضغط المايك وابدأ الكلام (عربي مصري)';
+  }
+  function closeVoice() {
+    stopVoiceMic();
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    document.getElementById('voiceModal').classList.remove('show');
+  }
+  function stopVoiceMic() {
+    isListening = false;
+    const orb = document.getElementById('micOrb');
+    if (orb) orb.classList.remove('listening');
+    if (recognition) { try { recognition.stop(); } catch (e) {} }
+  }
+  function toggleVoiceMic() {
+    if (isListening) { stopVoiceMic(); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      document.getElementById('voiceStatus').textContent = 'المتصفح مش بيدعم المايك مباشرة — اكتب سؤالك تحت وهيرد عليك بالصوت!';
+      return;
+    }
+    recognition = new SR();
+    recognition.lang = 'ar-EG';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    isListening = true;
+    document.getElementById('micOrb').classList.add('listening');
+    document.getElementById('voiceStatus').textContent = '🎧 بسمعك دلوقتي... اتكلم!';
+    recognition.onresult = (ev) => {
+      const spoken = ((ev.results[0] || [])[0] || {}).transcript || '';
+      document.getElementById('voiceTextInput').value = spoken;
+      document.getElementById('voiceStatus').textContent = 'سمعت: «' + spoken + '»';
+      stopVoiceMic();
+      answerVoiceQuery(spoken);
+    };
+    recognition.onerror = (ev) => {
+      stopVoiceMic();
+      document.getElementById('voiceStatus').textContent = 'مقدرتش أسمع كويس (' + (ev.error || 'error') + ') — جرّب تاني أو اكتب سؤالك.';
+    };
+    recognition.onend = () => stopVoiceMic();
+    try { recognition.start(); } catch (e) { stopVoiceMic(); }
+  }
+
+  function speakArabic(text) {
+    try {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ar-EG';
+      u.rate = 1.02;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const arVoice = voices.find(v => /ar[-_]EG/i.test(v.lang)) || voices.find(v => /^ar/i.test(v.lang));
+      if (arVoice) u.voice = arVoice;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function answerVoiceQuery(raw) {
+    const q = String(raw || '').trim();
+    if (!q || !state) return;
+    const n = normAr(q);
+    const ansBox = document.getElementById('voiceAnswer');
+    ansBox.style.display = 'block';
+    const k = state.kpis;
+    let speakText = '';
+    let htmlText = '';
+
+    if (/واقف|واقعه|واقفة|اعطال|عطل|مفتوح|داون|down|outage/.test(n) && !/كود|تامين|فودافون|كهربا|مياه|غاز|اورنج|اتصالات/.test(n)) {
+      if (!state.openItems.length) {
+        speakText = 'كل الخدمات شغالة تمام دلوقتي، مفيش أي أعطال مفتوحة، ونسبة صحة السيستم ' + (state.healthScore || 100) + ' في المية.';
+        htmlText = '<b>✅ كله شغال تمام!</b><br>مفيش أي أعطال مفتوحة حالياً. صحة السيستم: <b>' + (state.healthScore || 100) + '%</b>';
+      } else {
+        const names = state.openItems.slice(0, 5).map(x => x.name + ' (' + x.durationText + ')');
+        speakText = 'فيه حالياً ' + state.openItems.length + ' خدمة واقفة: ' + names.join('، و ');
+        htmlText = '<b>🚨 الأعطال المفتوحة (' + state.openItems.length + '):</b><br>' +
+          state.openItems.slice(0, 6).map(x => '• <b>' + esc(x.name) + '</b> — ' + esc(x.durationText) + (x.isOverdue ? ' ⚠️SLA' : '')).join('<br>');
+      }
+    } else if (/شكاو|رادار|ضغط|مناديب|سبيك|spike/.test(n)) {
+      const top = state.complaintCategories[0];
+      const spikes = state.activeSpikes || [];
+      speakText = 'النهاردة فيه ' + k.uniqueRepsToday + ' مندوب باعتين ' + k.complaintsToday + ' شكوى. ' +
+        (spikes.length ? 'وفيه تحذير سبايك حالياً في ' + spikes.map(s => s.name).join(' و ') : 'ومفيش سبايك حالياً في آخر نص ساعة.') +
+        (top ? ' وأكتر تصنيف النهاردة هو ' + top.name + ' بعدد ' + top.todayUniqueReps + ' مندوب.' : '');
+      htmlText = '<b>🎯 وضع الشكاوى والرادار:</b><br>• المناديب الفريدين النهاردة: <b>' + k.uniqueRepsToday + '</b> (' + k.complaintsToday + ' رسالة)<br>' +
+        (spikes.length ? '• 🔥 تحذير حالي: <b>' + spikes.map(s => esc(s.name) + ' (' + s.winUniqueReps + ')').join('، ') + '</b><br>' : '• ✅ مفيش Spike في آخر 30 دقيقة<br>') +
+        (top ? '• أعلى تصنيف: <b>' + esc(top.name) + '</b> (' + top.todayUniqueReps + ' مندوب)' : '');
+    } else if (/صحه|صحة|سيستم|متوسط|حل|mttr|تقييم/.test(n)) {
+      speakText = 'نسبة صحة السيستم دلوقتي ' + (state.healthScore || 100) + ' في المية. اتحل النهاردة ' + k.todaySolved + ' من ' + k.todayTotal + ' عطل، ومتوسط وقت الحل ' + (k.avgMttrText === '—' ? 'غير متاح' : k.avgMttrText) + '.';
+      htmlText = '<b>📊 ملخص السيستم:</b><br>• Health Index: <b>' + (state.healthScore || 100) + '%</b><br>• الأعطال المفتوحة: <b>' + k.openTotal + '</b><br>• اتحل النهاردة: <b>' + k.todaySolved + ' / ' + k.todayTotal + '</b><br>• متوسط الحل (MTTR): <b>' + esc(k.avgMttrText) + '</b>';
+    } else {
+      // Search Services_Catalog by cleaned query
+      const cleanedQ = n.replace(/(هاتلي|هات|عايز|ممكن|ايه|اي|هو|كام|شغاله|شغالة|شغال|واقفه|واقفة|كود|خدمه|خدمة|الخدمه|الخدمة|بتاع|بتاعه|حاله|حالة)/g, ' ').replace(/\s+/g, ' ').trim() || n;
+      const cat = state.catalog || [];
+      const hits = cat.filter(it => {
+        const hay = normAr(it.c + ' ' + it.n + ' ' + it.b + ' ' + it.p);
+        return hay.indexOf(cleanedQ) !== -1 || cleanedQ.split(' ').filter(t => t.length >= 2).every(t => hay.indexOf(t) !== -1);
+      }).slice(0, 8);
+      if (hits.length) {
+        const first = hits[0];
+        const o0 = findOpenMatch(first);
+        speakText = 'لقيت ' + hits.length + ' نتيجة لـ ' + (first.b || first.n) + '. أول خدمة ' + first.n + ' كودها ' + first.c + ' وحالتها ' + (o0 ? 'متوقفة حالياً' : 'شغالة تمام') + '.';
+        htmlText = '<b>🔍 لقيت ' + hits.length + ' خدمة/كود:</b><br>' +
+          hits.map(it => {
+            const o = findOpenMatch(it);
+            return '• <b>' + esc(it.n) + '</b> — كود: <b style="color:#22D3EE">' + esc(it.c) + '</b> — ' + (o ? '<span style="color:#F87171">🔴 متوقفة</span>' : '<span style="color:#34D399">🟢 شغالة</span>');
+          }).join('<br>');
+      } else {
+        speakText = 'ملقتش خدمة مطابقة لـ ' + q + ' في الكتالوج.';
+        htmlText = 'ملقتش خدمة أو كود مطابق لـ «<b>' + esc(q) + '</b>». جرّب تسأل: «إيه اللي واقف؟» أو «وضع الشكاوى» أو اسم خدمة أدق.';
+      }
+    }
+
+    ansBox.innerHTML = htmlText + '<div style="margin-top:8px;text-align:left"><button class="v-chip" onclick="speakArabic(' + JSON.stringify(speakText) + ')">🔊 اسمع تاني</button></div>';
+    speakArabic(speakText);
   }
 
   loadData();
