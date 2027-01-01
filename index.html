@@ -115,6 +115,37 @@
     .svc-row.down { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.09); }
     .svc-code { font-size: 11px; font-weight: 800; color: var(--cyan); font-variant-numeric: tabular-nums; margin-top: 3px; }
     .svc-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .wb { position: fixed; inset: 0; z-index: 100; background: radial-gradient(circle at 18% 0%, rgba(59,130,246,.24), transparent 42%), radial-gradient(circle at 82% 100%, rgba(6,182,212,.18), transparent 40%), #040812; color: #F8FAFC; display: none; flex-direction: column; padding: 18px 20px 14px; }
+    .wb.show { display: flex; }
+    .wb-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(56,189,248,.18); flex-wrap: wrap; }
+    .wb-brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+    .wb-clock { font-size: 16px; font-weight: 800; color: #22D3EE; font-variant-numeric: tabular-nums; }
+    .wb-alert { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 11px; background: linear-gradient(90deg, rgba(239,68,68,.26), rgba(245,158,11,.14)); border: 1px solid rgba(239,68,68,.65); font-size: 13px; font-weight: 700; color: #FECACA; }
+    .wb-body { flex: 1; display: flex; flex-direction: column; justify-content: center; overflow-y: auto; padding: 14px 0; }
+    .wb-slide { display: none; width: 100%; flex-direction: column; justify-content: center; }
+    .wb-slide.active { display: flex; animation: wbFade .4s ease; }
+    @keyframes wbFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .wb-hero { display: flex; align-items: center; justify-content: center; gap: 36px; flex-wrap: wrap; }
+    .wb-big-ring { width: 190px; height: 190px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 11px solid #10B981; }
+    .wb-big-num { font-size: 56px; font-weight: 800; line-height: 1; }
+    .wb-big-lbl { font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #94A3B8; margin-top: 6px; }
+    .wb-kpis { display: grid; grid-template-columns: repeat(2, minmax(150px, 210px)); gap: 12px; }
+    .wb-kpi { background: rgba(15,23,42,.82); border: 1px solid rgba(56,189,248,.22); border-radius: 16px; padding: 16px 18px; }
+    .wb-kl { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: #94A3B8; }
+    .wb-kv { font-size: 40px; font-weight: 800; margin-top: 5px; line-height: 1; }
+    .wb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; width: 100%; }
+    .wb-card { background: rgba(15,23,42,.85); border: 1px solid rgba(56,189,248,.2); border-radius: 15px; padding: 16px; }
+    .wb-card.down { border-color: rgba(239,68,68,.65); background: rgba(239,68,68,.12); }
+    .wb-all-ok { text-align: center; padding: 36px 18px; border-radius: 20px; background: rgba(16,185,129,.1); border: 2px solid rgba(16,185,129,.45); }
+    .wb-sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 9px; margin-bottom: 14px; }
+    .wb-sec { padding: 12px 13px; border-radius: 12px; background: rgba(15,23,42,.85); border: 1px solid rgba(16,185,129,.35); display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; }
+    .wb-sec.down { border-color: rgba(239,68,68,.7); background: rgba(239,68,68,.16); }
+    .wb-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 8px; }
+    .wb-prog { height: 4px; border-radius: 999px; background: rgba(148,163,184,.18); overflow: hidden; margin-top: 8px; }
+    .wb-prog > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #2563EB, #22D3EE); transition: width 1s linear; }
+    .wb-dots { display: flex; gap: 7px; align-items: center; }
+    .wb-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(148,163,184,.35); cursor: pointer; }
+    .wb-dot.active { background: #22D3EE; width: 24px; border-radius: 999px; }
     .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -129,6 +160,7 @@
       </div>
     </div>
     <div style="display:flex;gap:7px;align-items:center">
+      <button class="icon-btn" onclick="enterWallboard()" title="TV / Wallboard Mode">📺</button>
       <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
       <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
       <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Theme">☀</button>
@@ -223,6 +255,30 @@
   </div>
 </div>
 
+<div class="wb" id="wallboard">
+  <div class="wb-top">
+    <div class="wb-brand"><div class="logo" style="width:36px;height:36px;font-size:16px">D</div><span>Damen Ops Wallboard</span><span class="pill ok" id="wbGlobalPill">LIVE</span></div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="wb-clock" id="wbClock">--:--:--</span>
+      <button class="btn ghost" onclick="toggleWbPause()" id="wbPauseBtn">⏸ Pause</button>
+      <button class="btn ghost" onclick="nextWbSlide(-1)">◀</button>
+      <button class="btn ghost" onclick="nextWbSlide(1)">▶</button>
+      <button class="btn" onclick="exitWallboard()">✕ Exit</button>
+    </div>
+  </div>
+  <div class="wb-alert" id="wbAlert"></div>
+  <div class="wb-body">
+    <div class="wb-slide active" id="wb-s0"></div>
+    <div class="wb-slide" id="wb-s1"></div>
+    <div class="wb-slide" id="wb-s2"></div>
+  </div>
+  <div class="wb-foot">
+    <div class="wb-dots"><span class="wb-dot active" id="wd-0" onclick="setWbSlide(0)"></span><span class="wb-dot" id="wd-1" onclick="setWbSlide(1)"></span><span class="wb-dot" id="wd-2" onclick="setWbSlide(2)"></span></div>
+    <span style="font-size:11.5px;color:#94A3B8" id="wbSlideTitle">Slide 1 / 3 — System Overview</span>
+  </div>
+  <div class="wb-prog"><span id="wbProgBar"></span></div>
+</div>
+
 <div class="toast" id="toast">Copied!</div>
 
 <script>
@@ -254,6 +310,7 @@
     renderOutages();
     document.getElementById('catalogCount').textContent = (data.catalog ? data.catalog.length : 0) + ' svc';
     renderCatalogSearch();
+    if (wbOpen) renderWallboard();
   }
 
   function normAr(s) {
@@ -607,6 +664,102 @@
       toast('Could not load API data');
     }
   }
+
+
+  let wbOpen = false, wbSlide = 0, wbPaused = false, wbSecLeft = 15;
+  const WB_DUR = 15;
+  const WB_TITLES = ['Slide 1 / 3 — System Overview', 'Slide 2 / 3 — Live Outages Board', 'Slide 3 / 3 — Sectors & 30m Radar'];
+  function enterWallboard() {
+    if (!state) { toast('استنى تحميل البيانات الأول'); return; }
+    wbOpen = true; wbPaused = false; wbSlide = 0; wbSecLeft = WB_DUR;
+    document.getElementById('wallboard').classList.add('show');
+    document.getElementById('wbPauseBtn').textContent = '⏸ Pause';
+    try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+    renderWallboard(); setWbSlide(0);
+  }
+  function exitWallboard() {
+    wbOpen = false;
+    document.getElementById('wallboard').classList.remove('show');
+    try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) {}
+  }
+  function toggleWbPause() {
+    wbPaused = !wbPaused;
+    document.getElementById('wbPauseBtn').textContent = wbPaused ? '▶ Play' : '⏸ Pause';
+  }
+  function setWbSlide(n) {
+    wbSlide = (n + 3) % 3; wbSecLeft = WB_DUR;
+    for (let i = 0; i < 3; i++) {
+      document.getElementById('wb-s' + i).classList.toggle('active', i === wbSlide);
+      document.getElementById('wd-' + i).classList.toggle('active', i === wbSlide);
+    }
+    document.getElementById('wbSlideTitle').textContent = WB_TITLES[wbSlide];
+    document.getElementById('wbProgBar').style.width = '0%';
+  }
+  function nextWbSlide(d) { setWbSlide(wbSlide + d); }
+  function renderWallboard() {
+    if (!state) return;
+    const k = state.kpis, sc = state.healthScore || 100;
+    const col = sc >= 85 ? '#10B981' : (sc >= 60 ? '#F59E0B' : '#EF4444');
+    const al = document.getElementById('wbAlert');
+    if (state.activeSpikes && state.activeSpikes.length) {
+      al.style.display = 'block';
+      al.innerHTML = '⚠️ PRE-OUTAGE SPIKE (30m): ' + state.activeSpikes.map(s => '<b dir="auto">' + esc(s.name) + '</b> (' + s.winUniqueReps + ' reps)').join(' • ');
+    } else if (k.openTotal > 0) {
+      al.style.display = 'block';
+      al.innerHTML = '🚨 ' + k.openTotal + ' ACTIVE OUTAGE' + (k.openTotal > 1 ? 'S' : '') + ' — Overdue >60m: ' + k.overdueCount;
+    } else { al.style.display = 'none'; }
+    const pill = document.getElementById('wbGlobalPill');
+    pill.className = 'pill ' + (k.openTotal > 0 ? 'down' : ((state.activeSpikes && state.activeSpikes.length) ? 'warn' : 'ok'));
+    pill.textContent = k.openTotal > 0 ? 'INCIDENT ACTIVE' : ((state.activeSpikes && state.activeSpikes.length) ? 'WATCH' : 'ALL CLEAR');
+
+    document.getElementById('wb-s0').innerHTML =
+      '<div class="wb-hero">' +
+        '<div class="wb-big-ring" style="border-color:' + col + ';box-shadow:0 0 50px ' + col + '44">' +
+          '<div class="wb-big-num" style="color:' + col + '">' + sc + '%</div>' +
+          '<div class="wb-big-lbl">' + (sc >= 85 ? 'HEALTHY' : (sc >= 60 ? 'WATCH' : 'ALERT')) + '</div>' +
+        '</div>' +
+        '<div class="wb-kpis">' +
+          '<div class="wb-kpi"><div class="wb-kl">Open Outages</div><div class="wb-kv" style="color:' + (k.openTotal > 0 ? '#F87171' : '#34D399') + '">' + k.openTotal + '</div></div>' +
+          '<div class="wb-kpi"><div class="wb-kl">Overdue &gt;60m</div><div class="wb-kv" style="color:' + (k.overdueCount > 0 ? '#FBBF24' : '#34D399') + '">' + k.overdueCount + '</div></div>' +
+          '<div class="wb-kpi"><div class="wb-kl">Avg MTTR</div><div class="wb-kv" style="color:#22D3EE">' + esc(k.avgMttrText) + '</div></div>' +
+          '<div class="wb-kpi"><div class="wb-kl">Reps Today</div><div class="wb-kv" style="color:#A78BFA">' + k.uniqueRepsToday + '</div></div>' +
+        '</div>' +
+      '</div>';
+
+    document.getElementById('wb-s1').innerHTML = state.openItems.length
+      ? '<div class="wb-grid">' + state.openItems.slice(0, 9).map(x =>
+          '<div class="wb-card down">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">' + esc(x.name) + '</b><span class="pill ' + (x.isOverdue ? 'down' : 'warn') + '">' + esc(x.durationText) + '</span></div>' +
+            '<div style="color:#CBD5E1;font-size:13px;margin-top:6px">' + esc(x.sector) + ' • ' + esc(x.statusRaw) + '</div>' +
+            '<div style="color:#94A3B8;font-size:12.5px;margin-top:5px" dir="auto">' + esc(x.reason) + '</div>' +
+          '</div>').join('') + '</div>'
+      : '<div class="wb-all-ok"><div style="font-size:48px">✅</div><div style="font-size:28px;font-weight:800;color:#34D399;margin-top:8px">ALL SYSTEMS OPERATIONAL</div><div style="color:#94A3B8;font-size:14px;margin-top:5px">Zero open outages right now</div></div>';
+
+    document.getElementById('wb-s2').innerHTML =
+      '<div class="wb-sec-grid">' + state.sectors.map(s =>
+        '<div class="wb-sec ' + (s.status === 'down' ? 'down' : '') + '"><span>' + esc(s.name) + '</span><span class="pill ' + (s.status === 'down' ? 'down' : 'ok') + '">' + (s.status === 'down' ? s.active + ' OPEN' : 'OK') + '</span></div>').join('') + '</div>' +
+      '<div class="wb-grid">' + state.complaintCategories.map(c =>
+        '<div class="wb-card ' + (c.pulse === 'spike' ? 'down' : '') + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px" dir="auto">' + esc(c.name) + '</b><span class="pill ' + (c.pulse === 'spike' ? 'down' : (c.pulse === 'elevated' ? 'warn' : 'ok')) + '">' + (c.pulse === 'spike' ? 'SPIKE ' + c.winUniqueReps : (c.pulse === 'elevated' ? 'WATCH ' + c.winUniqueReps : 'CALM')) + '</span></div>' +
+          '<div style="color:#94A3B8;font-size:13px;margin-top:6px">Today: <b style="color:#F8FAFC">' + c.todayUniqueReps + '</b> unique reps • ' + c.todayMsgs + ' core msgs</div>' +
+        '</div>').join('') + '</div>';
+  }
+  document.addEventListener('keydown', e => {
+    if (!wbOpen) return;
+    if (e.key === 'Escape') exitWallboard();
+    if (e.key === 'ArrowRight') nextWbSlide(1);
+    if (e.key === 'ArrowLeft') nextWbSlide(-1);
+  });
+  setInterval(() => {
+    if (!wbOpen) return;
+    try {
+      document.getElementById('wbClock').textContent = 'Cairo ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(new Date());
+    } catch (e) {}
+    if (wbPaused) return;
+    wbSecLeft--;
+    if (wbSecLeft <= 0) setWbSlide(wbSlide + 1);
+    document.getElementById('wbProgBar').style.width = Math.round(((WB_DUR - wbSecLeft) / WB_DUR) * 100) + '%';
+  }, 1000);
 
   loadData();
   setInterval(loadData, 30000);
