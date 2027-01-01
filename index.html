@@ -304,8 +304,8 @@
       <div class="card-h">
         <span class="card-t">🔥 Pre-Outage Radar</span>
         <div class="sc-tabs">
-          <button class="sc-tab active" id="rf-rep" onclick="setRadarFilter('repeated')">2+ Reps</button>
-          <button class="sc-tab" id="rf-all" onclick="setRadarFilter('all')">All</button>
+          <button class="sc-tab active" id="rf-all" onclick="setRadarFilter('all')">All</button>
+          <button class="sc-tab" id="rf-rep" onclick="setRadarFilter('repeated')">2+ Reps</button>
         </div>
       </div>
       <div class="list" id="radarList"></div>
@@ -438,7 +438,7 @@
   let state = null;
   let selectedSector = '';
   let timeWindowMin = 0;
-  let radarFilterMode = 'repeated';
+  let radarFilterMode = 'all';
   let charts = { svcHealth: null, cmpHealth: null, trend: null, cat: null };
 
   if ('serviceWorker' in navigator) {
@@ -819,17 +819,29 @@
       options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
     });
 
-    // 2. Complaints Health Gauge (based ONLY on complaints within selected time window)
+    // 2. Complaints Gauge — tracks ONLY repeated (2+ unique reps) & urgent (3+ reps / spike) complaints
     const wStats = getWindowStats(data, timeWindowMin);
-    const cmpPenalty = timeWindowMin > 0
-      ? (wStats.uniqueReps * 14)
-      : Math.min(90, Math.round((k.activeSpikesCount * 28) + (wStats.uniqueReps * 0.8)));
+    let urgentCats = 0;
+    let watchCats = 0;
+    (data.complaintCategories || []).forEach(c => {
+      const cReps = timeWindowMin > 0
+        ? ((wStats.cats && wStats.cats[c.name]) ? Object.keys(wStats.cats[c.name].reps).length : 0)
+        : (c.todayUniqueReps || 0);
+      const isUrgent = timeWindowMin > 0 ? (cReps >= 3) : (c.pulse === 'spike' || cReps >= 4);
+      const isWatch = !isUrgent && (timeWindowMin > 0 ? (cReps === 2) : (c.pulse === 'elevated' || cReps >= 2));
+      if (isUrgent) urgentCats++;
+      else if (isWatch) watchCats++;
+    });
+    const cmpPenalty = Math.min(95, (urgentCats * 28) + (watchCats * 12));
     const cmpScore = Math.max(5, Math.min(100, 100 - cmpPenalty));
-    const cmpColor = cmpScore >= 80 ? '#10B981' : (cmpScore >= 55 ? '#F59E0B' : '#EF4444');
+    const cmpColor = urgentCats > 0 ? '#EF4444' : (watchCats > 0 ? '#F59E0B' : '#10B981');
     document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
     document.getElementById('cmpHealthNum').style.color = cmpColor;
-    document.getElementById('cmpHealthLbl').textContent = cmpScore >= 80 ? 'CALM' : (cmpScore >= 55 ? 'BUSY' : 'HIGH');
-    document.getElementById('cmpHealthSub').textContent = (timeWindowMin > 0 ? 'آخر ' + timeWindowMin + ' د: ' : 'اليوم: ') + wStats.uniqueReps + ' مندوب / ' + wStats.msgs + ' شكوى';
+    document.getElementById('cmpHealthLbl').textContent = urgentCats > 0 ? 'URGENT' : (watchCats > 0 ? 'WATCH' : 'CALM');
+    const winTag = timeWindowMin > 0 ? ('آخر ' + timeWindowMin + ' د: ') : 'اليوم: ';
+    document.getElementById('cmpHealthSub').textContent = (urgentCats === 0 && watchCats === 0)
+      ? winTag + 'لا توجد شكاوى متكررة'
+      : winTag + (urgentCats > 0 ? '🔥 ' + urgentCats + ' طارئ' : '') + (urgentCats > 0 && watchCats > 0 ? ' • ' : '') + (watchCats > 0 ? '⚡ ' + watchCats + ' متكرر' : '');
 
     if (charts.cmpHealth) charts.cmpHealth.destroy();
     charts.cmpHealth = new Chart(document.getElementById('cmpHealthChart'), {
@@ -941,10 +953,14 @@
       const isSpike = timeWindowMin > 0 ? cReps >= 3 : c.pulse === 'spike';
       const isWatch = timeWindowMin > 0 ? cReps === 2 : c.pulse === 'elevated';
       return { c, cMsgs, cReps, isSpike, isWatch };
-    }).filter(x => radarFilterMode === 'all' || x.cReps >= 2 || x.isSpike);
+    }).filter(x => radarFilterMode === 'all' ? (timeWindowMin === 0 || x.cMsgs > 0) : (x.cReps >= 2 || x.isSpike));
 
     if (!radarItems.length) {
-      document.getElementById('radarList').innerHTML = '<div class="empty">✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + (timeWindowMin > 0 ? 'في آخر ' + timeWindowMin + ' دقيقة.' : 'النهاردة.') + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل التصنيفات.</span></div>';
+      const winLabel = timeWindowMin > 0 ? 'في آخر ' + timeWindowMin + ' دقيقة.' : 'النهاردة.';
+      const msg = radarFilterMode === 'repeated'
+        ? '✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + winLabel + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل الشكاوى الفعلية.</span>'
+        : '✅ مفيش شكاوى متسجلة ' + winLabel;
+      document.getElementById('radarList').innerHTML = '<div class="empty">' + msg + '</div>';
     } else {
       document.getElementById('radarList').innerHTML = radarItems.map(x => {
         const c = x.c;
