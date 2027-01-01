@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Damen Ops Command Center</title>
+  <meta name="theme-color" content="#060B17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Damen Ops">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #060B17; --card: rgba(15, 23, 42, .86); --card2: rgba(22, 33, 58, .85);
+      --border: rgba(56, 189, 248, .18); --text: #F8FAFC; --muted: #94A3B8;
+      --blue: #3B82F6; --cyan: #06B6D4; --violet: #8B5CF6;
+      --ok: #10B981; --warn: #F59E0B; --bad: #EF4444;
+    }
+    body.light {
+      --bg: #EEF2F9; --card: rgba(255, 255, 255, .95); --card2: #F8FAFC;
+      --border: rgba(15, 23, 42, .10); --text: #0F172A; --muted: #64748B;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, Cairo, Segoe UI, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: radial-gradient(circle at 15% 0%, rgba(59, 130, 246, .22), transparent 40%),
+                  radial-gradient(circle at 90% 10%, rgba(6, 182, 212, .14), transparent 36%),
+                  var(--bg);
+      color: var(--text); min-height: 100vh; padding: 12px 12px 86px;
+    }
+    .app { max-width: 960px; margin: 0 auto; }
+    .glass { background: var(--card); border: 1px solid var(--border); border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; margin-bottom: 12px; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .logo { width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0; background: linear-gradient(135deg, #2563EB, #06B6D4); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: #fff; }
+    .title { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; animation: pulse 1.8s infinite; }
+    .dot.down { background: var(--bad); } .dot.warn { background: var(--warn); }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.28); } }
+    .icon-btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .banner { display: none; padding: 11px 14px; border-radius: 13px; margin-bottom: 12px; font-size: 12px; font-weight: 700; border: 1px solid rgba(239,68,68,.55); background: rgba(239,68,68,.16); color: #FCA5A5; }
+    body.light .banner { color: #991B1B; background: #FEF2F2; }
+    .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (min-width: 680px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+    .kpi { padding: 13px 14px; position: relative; overflow: hidden; }
+    .kpi::after { content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
+    .kpi.bad::after { background: linear-gradient(90deg, var(--bad), #F97316); }
+    .kpi.ok::after { background: linear-gradient(90deg, var(--ok), var(--cyan)); }
+    .kpi.warn::after { background: linear-gradient(90deg, var(--warn), var(--bad)); }
+    .kpi-l { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+    .kpi-v { font-size: 26px; font-weight: 800; margin: 5px 0 2px; line-height: 1; }
+    .kpi-s { font-size: 11px; color: var(--muted); }
+    .card { padding: 14px; margin-bottom: 12px; }
+    .card-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+    .card-t { font-size: 13.5px; font-weight: 800; }
+    .chart-box { position: relative; height: 195px; }
+    .health-row { display: flex; align-items: center; gap: 14px; }
+    .gauge { position: relative; width: 92px; height: 92px; flex-shrink: 0; }
+    .gauge-c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .gauge-n { font-size: 22px; font-weight: 800; line-height: 1; }
+    .gauge-lbl { font-size: 9px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+    .list { display: flex; flex-direction: column; gap: 9px; }
+    .item { background: var(--card2); border: 1px solid var(--border); border-radius: 13px; padding: 12px; }
+    .item.spike { border-color: rgba(239,68,68,.6); background: rgba(239,68,68,.09); }
+    .i-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .i-title { font-size: 13.5px; font-weight: 700; }
+    .i-meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+    .pill { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; white-space: nowrap; }
+    .pill.ok { background: rgba(16,185,129,.18); color: #34D399; }
+    .pill.down { background: rgba(239,68,68,.20); color: #F87171; }
+    .pill.warn { background: rgba(245,158,11,.20); color: #FBBF24; }
+    .pill.info { background: rgba(59,130,246,.20); color: #60A5FA; }
+    body.light .pill.ok { color: #065F46; } body.light .pill.down { color: #991B1B; } body.light .pill.warn { color: #92400E; } body.light .pill.info { color: #1E40AF; }
+    .bar { height: 6px; border-radius: 999px; background: rgba(148,163,184,.18); margin-top: 8px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
+    .item.spike .bar > span { background: linear-gradient(90deg, var(--bad), #F97316); }
+    .sectors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 600px) { .sectors { grid-template-columns: repeat(3, 1fr); } }
+    .sec { background: var(--card2); border: 1px solid var(--border); border-radius: 11px; padding: 10px; }
+    .sec.down { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.09); }
+    .btn { background: linear-gradient(135deg, #2563EB, #06B6D4); color: #fff; border: none; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn.ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+    .search { width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 11px; font-size: 13px; outline: none; margin-bottom: 10px; }
+    .view { display: none; } .view.active { display: block; }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: rgba(9, 14, 26, .94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); z-index: 40;
+    }
+    body.light .bottom-nav { background: rgba(255, 255, 255, .95); }
+    .nav-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; color: var(--muted); background: none; border: none; cursor: pointer; padding: 4px; }
+    .nav-btn.active { color: var(--cyan); }
+    .nav-ico { font-size: 19px; line-height: 1; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,.76); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
+    .modal-bg.show { display: flex; }
+    .modal { width: 100%; max-width: 440px; padding: 20px; }
+    .modal h3 { font-size: 17px; margin-bottom: 6px; }
+    .modal p { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
+    .input { width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text); padding: 11px 12px; border-radius: 10px; font-size: 12.5px; outline: none; margin-bottom: 12px; }
+    .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(10px); background: #10B981; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 700; opacity: 0; transition: all .22s; pointer-events: none; z-index: 70; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .empty { text-align: center; padding: 26px 12px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar glass">
+    <div class="brand">
+      <div class="logo">D</div>
+      <div style="min-width:0">
+        <div class="title">Damen Ops</div>
+        <div class="sub"><span class="dot" id="globalDot"></span><span id="statusText">Ready</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:7px;align-items:center">
+      <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
+      <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Theme">☀</button>
+      <button class="icon-btn" onclick="openSetup()" title="API Settings">⚙</button>
+    </div>
+  </div>
+
+  <div class="banner" id="spikeBanner"></div>
+
+  <!-- VIEW 1: OVERVIEW -->
+  <section class="view active" id="view-overview">
+    <div class="glass card">
+      <div class="health-row">
+        <div class="gauge">
+          <canvas id="healthChart"></canvas>
+          <div class="gauge-c">
+            <div class="gauge-n" id="healthNum">--%</div>
+            <div class="gauge-lbl" id="healthLbl">Health</div>
+          </div>
+        </div>
+        <div>
+          <div class="card-t">System Health Index</div>
+          <div class="i-meta" id="healthDesc">Live monitoring from Daily issues Google Sheet (Core Services, Cash Wallets & Field Groups).</div>
+        </div>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="glass card">
+      <div class="card-h"><span class="card-t">📈 Hourly Trend (Today)</span><span class="pill info">Live</span></div>
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+    </div>
+    <div class="glass card">
+      <div class="card-h"><span class="card-t">🟢 Sector Health</span></div>
+      <div class="sectors" id="sectors"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: OUTAGES -->
+  <section class="view" id="view-outages">
+    <div class="glass card">
+      <div class="card-h">
+        <span class="card-t">🚨 Open Outages</span>
+        <span class="pill down" id="openBadge">0 Open</span>
+      </div>
+      <input class="search" id="outageSearch" placeholder="Search service, reason, ticket…" oninput="renderOutages()">
+      <div class="list" id="outageList"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: RADAR -->
+  <section class="view" id="view-radar">
+    <div class="glass card">
+      <div class="card-h"><span class="card-t">🎯 4-Category Mix</span><span class="sub">Unique Reps</span></div>
+      <div class="chart-box"><canvas id="catChart"></canvas></div>
+    </div>
+    <div class="glass card">
+      <div class="card-h"><span class="card-t">🔥 Pre-Outage Radar (30m)</span><span class="sub">1 rep = 1 count</span></div>
+      <div class="list" id="radarList"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: COMPLAINTS FEED -->
+  <section class="view" id="view-feed">
+    <div class="glass card">
+      <div class="card-h"><span class="card-t">💬 Field Complaints Feed</span><span class="pill info" id="feedCount">0</span></div>
+      <input class="search" id="feedSearch" placeholder="Search core problem, group, category…" oninput="renderFeed()">
+      <div class="list" id="feedList"></div>
+    </div>
+  </section>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-overview" onclick="switchView('overview')"><span class="nav-ico">📊</span><span>Overview</span></button>
+  <button class="nav-btn" id="nav-outages" onclick="switchView('outages')"><span class="nav-ico">🚨</span><span>Outages</span></button>
+  <button class="nav-btn" id="nav-radar" onclick="switchView('radar')"><span class="nav-ico">🎯</span><span>Radar</span></button>
+  <button class="nav-btn" id="nav-feed" onclick="switchView('feed')"><span class="nav-ico">💬</span><span>Feed</span></button>
+</nav>
+
+<div class="modal-bg" id="setupModal">
+  <div class="glass modal">
+    <h3>🔗 Connect Damen Ops API</h3>
+    <p>Paste your Apps Script Web App URL (the app automatically adds <b>?api=1</b> to fetch live JSON data). Saved securely on this phone.</p>
+    <input class="input" id="apiInput" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn ghost" onclick="closeSetup()">Cancel</button>
+      <button class="btn" onclick="saveApi()">Save & Connect</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+  const API_KEY = 'damen_ops_api_url';
+  let apiUrl = localStorage.getItem(API_KEY) || '';
+  let state = null;
+  let charts = { health: null, trend: null, cat: null };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200); }
+  function toggleTheme() {
+    document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = document.body.classList.contains('light') ? '🌙' : '☀';
+    if (state) renderCharts(state);
+  }
+  function switchView(name) {
+    ['overview','outages','radar','feed'].forEach(v => {
+      document.getElementById('view-' + v).classList.toggle('active', v === name);
+      document.getElementById('nav-' + v).classList.toggle('active', v === name);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function openSetup() { document.getElementById('apiInput').value = apiUrl; document.getElementById('setupModal').classList.add('show'); }
+  function closeSetup() { document.getElementById('setupModal').classList.remove('show'); }
+  function normalizeApiUrl(u) {
+    let url = String(u || '').trim();
+    if (!url) return '';
+    if (url.indexOf('api=1') === -1) {
+      url += (url.indexOf('?') === -1 ? '?' : '&') + 'api=1';
+    }
+    return url;
+  }
+  function saveApi() {
+    const raw = document.getElementById('apiInput').value.trim();
+    if (!raw.startsWith('https://')) { toast('Enter a valid https:// URL'); return; }
+    apiUrl = normalizeApiUrl(raw);
+    localStorage.setItem(API_KEY, apiUrl);
+    closeSetup();
+    loadData();
+  }
+
+  function copyEscalation(idx) {
+    const x = (state && state.openItems) ? state.openItems[idx] : null;
+    if (!x) return;
+    const txt = '🚨 *Damen Ops Escalation*\nService: ' + x.name + ' (' + x.sector + ')\nStatus: ' + x.statusRaw + '\nStarted: ' + x.outLabel + '\nDuration: ' + x.durationText + '\nReason: ' + x.reason + '\nTicket: ' + x.ticket;
+    navigator.clipboard.writeText(txt).then(() => toast('Escalation copied!'));
+  }
+
+  function renderCharts(data) {
+    if (typeof Chart === 'undefined') return;
+    const isLight = document.body.classList.contains('light');
+    const txt = isLight ? '#334155' : '#CBD5E1';
+    const grid = isLight ? 'rgba(15,23,42,.08)' : 'rgba(148,163,184,.12)';
+    const score = data.healthScore || 100;
+    const scColor = score >= 85 ? '#10B981' : (score >= 60 ? '#F59E0B' : '#EF4444');
+    document.getElementById('healthNum').textContent = score + '%';
+    document.getElementById('healthNum').style.color = scColor;
+    document.getElementById('healthLbl').textContent = score >= 85 ? 'Healthy' : (score >= 60 ? 'Watch' : 'Alert');
+
+    if (charts.health) charts.health.destroy();
+    charts.health = new Chart(document.getElementById('healthChart'), {
+      type: 'doughnut',
+      data: { datasets: [{ data: [score, Math.max(0, 100 - score)], backgroundColor: [scColor, isLight ? '#E2E8F0' : 'rgba(148,163,184,.15)'], borderWidth: 0, borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+    });
+
+    if (charts.trend) charts.trend.destroy();
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    const gCyan = ctx.createLinearGradient(0, 0, 0, 190); gCyan.addColorStop(0, 'rgba(6,182,212,.38)'); gCyan.addColorStop(1, 'rgba(6,182,212,.02)');
+    charts.trend = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.charts.hourlyLabels,
+        datasets: [
+          { label: 'Complaints', data: data.charts.hourlyComplaints, borderColor: '#06B6D4', backgroundColor: gCyan, fill: true, tension: .38, borderWidth: 2.5, pointRadius: 2.5 },
+          { label: 'Outages', data: data.charts.hourlyOutages, borderColor: '#EF4444', fill: false, tension: .38, borderWidth: 2.5, pointRadius: 2.5 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: txt, boxWidth: 10, font: { size: 11 } } } }, scales: { x: { ticks: { color: txt, font: { size: 9.5 } }, grid: { color: grid } }, y: { beginAtZero: true, ticks: { color: txt, precision: 0, font: { size: 10 } }, grid: { color: grid } } } }
+    });
+
+    if (charts.cat) charts.cat.destroy();
+    const cLabels = data.complaintCategories.map(c => c.name);
+    const cVals = data.complaintCategories.map(c => c.todayUniqueReps);
+    const any = cVals.some(v => v > 0);
+    charts.cat = new Chart(document.getElementById('catChart'), {
+      type: 'doughnut',
+      data: { labels: any ? cLabels : ['No Data'], datasets: [{ data: any ? cVals : [1], backgroundColor: any ? ['#EF4444', '#F59E0B', '#3B82F6', '#8B5CF6', '#06B6D4'] : ['#334155'], borderWidth: 2, borderColor: isLight ? '#fff' : '#0F172A' }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '56%', plugins: { legend: { position: 'bottom', labels: { color: txt, boxWidth: 10, font: { size: 10.5 } } } } }
+    });
+  }
+
+  function renderOutages() {
+    if (!state) return;
+    const q = (document.getElementById('outageSearch').value || '').toLowerCase().trim();
+    const rows = state.openItems.filter(x => !q || (x.name + x.sector + x.reason + x.ticket).toLowerCase().includes(q));
+    document.getElementById('openBadge').textContent = state.openItems.length + ' Open';
+    if (!rows.length) {
+      document.getElementById('outageList').innerHTML = '<div class="empty">🎉 All clear — zero open outages!</div>';
+      return;
+    }
+    document.getElementById('outageList').innerHTML = rows.map((x, i) =>
+      '<div class="item ' + (x.isOverdue ? 'spike' : '') + '">' +
+        '<div class="i-top"><span class="i-title">' + esc(x.name) + '</span><span class="pill ' + (x.isOverdue ? 'down' : 'warn') + '">' + esc(x.durationText) + '</span></div>' +
+        '<div class="i-meta" dir="auto">' + esc(x.sector) + ' • ' + esc(x.statusRaw) + ' • Ticket: ' + esc(x.ticket) + '<br>' + esc(x.reason) + '</div>' +
+        '<div style="margin-top:8px;display:flex;justify-content:flex-end"><button class="btn ghost" onclick="copyEscalation(' + i + ')">📋 Copy Escalation</button></div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderFeed() {
+    if (!state) return;
+    const q = (document.getElementById('feedSearch').value || '').toLowerCase().trim();
+    const rows = state.recentComplaints.filter(r => !q || (r.message + r.category + r.group + r.sender).toLowerCase().includes(q));
+    document.getElementById('feedCount').textContent = rows.length;
+    if (!rows.length) {
+      document.getElementById('feedList').innerHTML = '<div class="empty">No matching complaints today.</div>';
+      return;
+    }
+    document.getElementById('feedList').innerHTML = rows.map(r =>
+      '<div class="item">' +
+        '<div class="i-top"><span class="pill info" dir="auto">' + esc(r.category) + '</span><span class="pill ' + (r.inWindow ? 'warn' : 'ok') + '">' + esc(r.time) + '</span></div>' +
+        '<div class="i-title" dir="auto" style="margin-top:6px">' + esc(r.message) + '</div>' +
+        '<div class="i-meta" dir="auto">' + esc(r.group) + ' • ' + esc(r.sender) + '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function render(data) {
+    state = data;
+    const dot = document.getElementById('globalDot');
+    dot.className = 'dot' + (data.globalStatus === 'outage' ? ' down' : (data.globalStatus === 'warning' ? ' warn' : ''));
+    document.getElementById('statusText').textContent = 'Live • ' + data.updatedAt;
+
+    const b = document.getElementById('spikeBanner');
+    if (data.activeSpikes && data.activeSpikes.length) {
+      b.style.display = 'block';
+      b.innerHTML = '⚠️ Spike (30m): ' + data.activeSpikes.map(s => '<b dir="auto">' + esc(s.name) + '</b> (' + s.winUniqueReps + ' reps)').join(' • ');
+    } else { b.style.display = 'none'; }
+
+    const k = data.kpis;
+    document.getElementById('kpis').innerHTML =
+      '<div class="glass kpi ' + (k.openTotal > 0 ? 'bad' : 'ok') + '"><div class="kpi-l">Open Outages</div><div class="kpi-v">' + k.openTotal + '</div><div class="kpi-s">Core ' + k.openCore + ' • Cash ' + k.openCash + '</div></div>' +
+      '<div class="glass kpi ' + (k.overdueCount > 0 ? 'warn' : 'ok') + '"><div class="kpi-l">Overdue &gt;60m</div><div class="kpi-v">' + k.overdueCount + '</div><div class="kpi-s">Past SLA target</div></div>' +
+      '<div class="glass kpi ok"><div class="kpi-l">Avg MTTR</div><div class="kpi-v">' + esc(k.avgMttrText) + '</div><div class="kpi-s">Solved: ' + k.todaySolved + '/' + k.todayTotal + '</div></div>' +
+      '<div class="glass kpi"><div class="kpi-l">Reps Today</div><div class="kpi-v">' + k.uniqueRepsToday + '</div><div class="kpi-s">' + k.complaintsToday + ' core msgs</div></div>';
+
+    document.getElementById('sectors').innerHTML = data.sectors.map(s =>
+      '<div class="sec ' + (s.status === 'down' ? 'down' : '') + '">' +
+        '<div class="i-top"><span style="font-size:11.5px;font-weight:700">' + esc(s.name) + '</span><span class="pill ' + (s.status === 'down' ? 'down' : 'ok') + '">' + (s.status === 'down' ? s.active : 'OK') + '</span></div>' +
+        '<div class="i-meta" style="font-size:10.5px">Today: ' + s.todayCount + '</div>' +
+      '</div>'
+    ).join('');
+
+    const maxM = Math.max(1, ...data.complaintCategories.map(c => c.todayMsgs));
+    document.getElementById('radarList').innerHTML = data.complaintCategories.map(c => {
+      const pct = Math.min(100, Math.round((c.todayMsgs / maxM) * 100));
+      const badge = c.pulse === 'spike' ? '<span class="pill down">🔥 ' + c.winUniqueReps + ' reps</span>' :
+                    (c.pulse === 'elevated' ? '<span class="pill warn">⚡ ' + c.winUniqueReps + ' reps</span>' : '<span class="pill ok">Calm</span>');
+      return '<div class="item ' + (c.pulse === 'spike' ? 'spike' : '') + '">' +
+        '<div class="i-top"><span class="i-title" dir="auto">' + esc(c.name) + '</span>' + badge + '</div>' +
+        '<div class="i-meta">Today: <b>' + c.todayUniqueReps + '</b> unique reps • ' + c.todayMsgs + ' core msgs</div>' +
+        '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
+      '</div>';
+    }).join('');
+
+    renderCharts(data);
+    renderOutages();
+    renderFeed();
+  }
+
+  async function loadData() {
+    if (!apiUrl) { openSetup(); return; }
+    document.getElementById('statusText').textContent = 'Syncing…';
+    try {
+      const resp = await fetch(apiUrl, { cache: 'no-store' });
+      const json = await resp.json();
+      render(json);
+    } catch (e) {
+      document.getElementById('statusText').textContent = 'Sync error — tap ⚙';
+      toast('Could not load API data');
+    }
+  }
+
+  loadData();
+  setInterval(loadData, 30000);
+</script>
+</body>
+</html>
