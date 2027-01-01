@@ -219,6 +219,8 @@
           <option value="10">⏱ آخر 10 د</option>
           <option value="15">⏱ آخر 15 د</option>
           <option value="30">⏱ آخر 30 د</option>
+          <option value="720">⏱ آخر 12 س</option>
+          <option value="1440">⏱ آخر 24 س</option>
         </select>
       </div>
     </div>
@@ -691,6 +693,9 @@
     document.getElementById('rf-all').classList.toggle('active', mode === 'all');
     if (state) render(state);
   }
+  function fmtWinLabel_(mins) {
+    return mins >= 60 ? (mins / 60) + ' س' : mins + ' د';
+  }
   function setTimeWindow(mins) {
     timeWindowMin = Number(mins) || 0;
     const sel = document.getElementById('timeWinSelect');
@@ -726,13 +731,14 @@
         cats: null
       };
     }
-    const list = data.recentComplaints || [];
+    const list = data.recentComplaints24h || data.recentComplaints || [];
+    const nowMs = Date.now();
     const reps = {};
     const cats = {};
     let msgs = 0;
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      const ago = parseHmToday_(r.time);
+      const ago = (typeof r.ts === 'number' && r.ts > 0) ? ((nowMs - r.ts) / 60000) : parseHmToday_(r.time);
       if (ago === null || ago < -2 || ago > mins) continue;
       msgs++;
       reps[String(r.sender || '').toLowerCase()] = true;
@@ -838,7 +844,7 @@
     document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
     document.getElementById('cmpHealthNum').style.color = cmpColor;
     document.getElementById('cmpHealthLbl').textContent = urgentCats > 0 ? 'URGENT' : (watchCats > 0 ? 'WATCH' : 'CALM');
-    const winTag = timeWindowMin > 0 ? ('آخر ' + timeWindowMin + ' د: ') : 'اليوم: ';
+    const winTag = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin) + ': ') : 'اليوم: ';
     document.getElementById('cmpHealthSub').textContent = (urgentCats === 0 && watchCats === 0)
       ? winTag + 'لا توجد شكاوى متكررة'
       : winTag + (urgentCats > 0 ? '🔥 ' + urgentCats + ' طارئ' : '') + (urgentCats > 0 && watchCats > 0 ? ' • ' : '') + (watchCats > 0 ? '⚡ ' + watchCats + ' متكرر' : '');
@@ -936,7 +942,7 @@
       '<div class="glass kpi ' + (k.openTotal > 0 ? 'bad' : 'ok') + '"><div class="kpi-l">Open Outages</div><div class="kpi-v">' + k.openTotal + '</div><div class="kpi-s">Core ' + k.openCore + ' • Cash ' + k.openCash + '</div></div>' +
       '<div class="glass kpi ' + (k.overdueCount > 0 ? 'warn' : 'ok') + '"><div class="kpi-l">Overdue &gt;60m</div><div class="kpi-v">' + k.overdueCount + '</div><div class="kpi-s">Past SLA target</div></div>' +
       '<div class="glass kpi ok"><div class="kpi-l">Avg MTTR</div><div class="kpi-v">' + esc(k.avgMttrText) + '</div><div class="kpi-s">Solved: ' + k.todaySolved + '/' + k.todayTotal + '</div></div>' +
-      '<div class="glass kpi"><div class="kpi-l">' + (timeWindowMin > 0 ? 'Reps (' + timeWindowMin + 'm)' : 'Reps Today') + '</div><div class="kpi-v">' + getWindowStats(data, timeWindowMin).uniqueReps + '</div><div class="kpi-s">' + getWindowStats(data, timeWindowMin).msgs + ' core msgs</div></div>';
+      '<div class="glass kpi"><div class="kpi-l">' + (timeWindowMin > 0 ? 'Reps (' + fmtWinLabel_(timeWindowMin) + ')' : 'Reps Today') + '</div><div class="kpi-v">' + getWindowStats(data, timeWindowMin).uniqueReps + '</div><div class="kpi-s">' + getWindowStats(data, timeWindowMin).msgs + ' core msgs</div></div>';
 
     document.getElementById('sectors').innerHTML = data.sectors.map(s =>
       '<div class="sec ' + (s.status === 'down' ? 'down' : '') + (selectedSector === s.name ? ' active' : '') + '" onclick="filterBySector(\'' + esc(s.name).replace(/'/g, "\\'") + '\')">' +
@@ -956,7 +962,7 @@
     }).filter(x => radarFilterMode === 'all' ? (timeWindowMin === 0 || x.cMsgs > 0) : (x.cReps >= 2 || x.isSpike));
 
     if (!radarItems.length) {
-      const winLabel = timeWindowMin > 0 ? 'في آخر ' + timeWindowMin + ' دقيقة.' : 'النهاردة.';
+      const winLabel = timeWindowMin > 0 ? 'في آخر ' + fmtWinLabel_(timeWindowMin) + '.' : 'النهاردة.';
       const msg = radarFilterMode === 'repeated'
         ? '✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + winLabel + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل الشكاوى الفعلية.</span>'
         : '✅ مفيش شكاوى متسجلة ' + winLabel;
@@ -970,7 +976,7 @@
         const grps = (c.groups && c.groups.length) ? '<div class="i-meta" dir="auto" style="font-size:10.5px;margin-top:2px">📍 ' + esc(c.groups.slice(0, 3).join(' • ')) + '</div>' : '';
         return '<div class="item ' + (x.isSpike ? 'spike' : '') + '">' +
           '<div class="i-top"><span class="i-title" dir="auto">' + esc(c.name) + '</span>' + badge + '</div>' +
-          '<div class="i-meta">' + (timeWindowMin > 0 ? 'آخر ' + timeWindowMin + ' د: ' : 'Today: ') + '<b>' + x.cReps + '</b> unique reps • ' + x.cMsgs + ' core msgs</div>' +
+          '<div class="i-meta">' + (timeWindowMin > 0 ? 'آخر ' + fmtWinLabel_(timeWindowMin) + ': ' : 'Today: ') + '<b>' + x.cReps + '</b> unique reps • ' + x.cMsgs + ' core msgs</div>' +
           grps +
           '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
         '</div>';
