@@ -239,7 +239,7 @@
   <!-- VIEW 1: OVERVIEW -->
   <section class="view active" id="view-overview">
     <div class="dual-health">
-      <div class="glass h-card">
+      <div class="glass h-card" style="cursor:pointer" onclick="switchView('outages')" title="اضغط لعرض الأعطال المفتوحة">
         <div class="h-title">⚙️ صحة الخدمات</div>
         <div class="gauge">
           <canvas id="svcHealthChart"></canvas>
@@ -250,7 +250,7 @@
         </div>
         <div class="h-sub" id="svcHealthSub">Open outages status</div>
       </div>
-      <div class="glass h-card">
+      <div class="glass h-card" style="cursor:pointer" onclick="openUrgentComplaints()" title="اضغط لعرض الشكاوى الطارئة والمتكررة">
         <div class="h-title">💬 مؤشر الشكاوى</div>
         <div class="gauge">
           <canvas id="cmpHealthChart"></canvas>
@@ -264,7 +264,7 @@
     </div>
     <div class="kpis" id="kpis"></div>
     <div class="glass card">
-      <div class="card-h"><span class="card-t">📈 Hourly Trend (Today)</span><span class="pill info">Live</span></div>
+      <div class="card-h"><span class="card-t" id="trendCardTitle">📈 Hourly Trend (Today)</span><span class="pill info">Live</span></div>
       <div class="chart-box"><canvas id="trendChart"></canvas></div>
     </div>
     <div class="glass card">
@@ -298,6 +298,13 @@
 
   <!-- VIEW 3: RADAR -->
   <section class="view" id="view-radar">
+    <div class="glass card" id="urgentTopicsCard">
+      <div class="card-h">
+        <span class="card-t">🚨 طارئ فعلي (نفس المشكلة من +2 مناديب)</span>
+        <span class="pill down" id="urgentTopicsBadge">0</span>
+      </div>
+      <div class="list" id="urgentTopicsList"></div>
+    </div>
     <div class="glass card">
       <div class="card-h"><span class="card-t">🎯 4-Category Mix</span><span class="sub">Unique Reps</span></div>
       <div class="chart-box"><canvas id="catChart"></canvas></div>
@@ -308,6 +315,7 @@
         <div class="sc-tabs">
           <button class="sc-tab active" id="rf-all" onclick="setRadarFilter('all')">All</button>
           <button class="sc-tab" id="rf-rep" onclick="setRadarFilter('repeated')">2+ Reps</button>
+          <button class="sc-tab" id="rf-urg" onclick="setRadarFilter('urgent')">🔥 Urgent</button>
         </div>
       </div>
       <div class="list" id="radarList"></div>
@@ -759,10 +767,176 @@
 
 
 
+  const URGENT_TOPICS = [
+    {
+      id: 'sim',
+      name: 'مشكلة في الشرائح / الشبكة',
+      icon: '📶',
+      keywords: ['شريحه', 'شريحة', 'شرائح', 'الشريحه', 'الشريحة', 'الشرائح', 'سيم', 'sim', 'شبكه', 'شبكة', 'مفيش شبكه', 'مفيش شبكة', 'سيرفر الشريحه', 'باقه شريحه']
+    },
+    {
+      id: 'pos_login',
+      name: 'المكن مش بيدخل (Login)',
+      icon: '🔐',
+      keywords: ['مش راضي يخش', 'مش راضيه تخش', 'مش راضي يدخل', 'مش راضيه تدخل', 'مش بيدخل', 'مش بتدخل', 'مش بتفتح', 'مش راضيه تفتح', 'مش راضي يفتح', 'تسجيل دخول', 'تسجيل الدخول', 'login', 'لوجن', 'لوج ان', 'كلمه سر', 'كلمة سر', 'باسورد', 'يوزر']
+    },
+    {
+      id: 'yawmia',
+      name: 'مشكلة في اليومية',
+      icon: '📊',
+      keywords: ['يوميه', 'يومية', 'اليوميه', 'اليومية', 'حساب يوميه', 'حساب يومية', 'فرق يوميه', 'تقفيل اليوميه', 'تقفيل اليومية', 'مراجعه يوميه']
+    },
+    {
+      id: 'rep_app',
+      name: 'مشكلة في برنامج المندوب',
+      icon: '📱',
+      keywords: ['برنامج المندوب', 'ابلكيشن المندوب', 'ابليكيشن المندوب', 'تطبيق المندوب', 'ابلكيشن', 'ابليكيشن', 'برنامج', 'تطبيق', 'بيخرج لوحده', 'بيفصل', 'بيهنج', 'مهنج', 'crash']
+    },
+    {
+      id: 'update_tms',
+      name: 'مشكلة عامة في التحديث',
+      icon: '🔄',
+      minReps: 4,
+      excludeIf: ['فتح تحديث', 'محتاج تحديث', 'عايز تحديث', 'ممكن تحديث', 'طلب تحديث', 'افتح تحديث', 'افتحولي تحديث', 'open tms', 'need tms'],
+      keywords: ['مشكله في التحديث', 'مشكله تحديث', 'التحديث مش شغال', 'التحديث واقف', 'التحديث معلق', 'مش بيحدث', 'مش بتحدث', 'مش راضي يحدث', 'مش راضيه تحدث', 'فشل التحديث', 'خطا في التحديث', 'تحديث مش شغال', 'تحديث واقف', 'تحديث معلق', 'سيرفر التحديث', 'تحديث عام', 'update failed', 'update error', 'tms down', 'tms error']
+    },
+    {
+      id: 'service_down',
+      name: 'خدمات واقعة / متوقفة',
+      icon: '⚡',
+      keywords: ['واقفه', 'واقفة', 'واقف', 'واقعه', 'واقعة', 'مش شغال', 'مش شغاله', 'مش شغالة', 'عطل', 'تايم اوت', 'timeout', 'down', 'offline', 'failed', 'خطا في الخدمه']
+    },
+    {
+      id: 'not_reflected',
+      name: 'عمليات مسمعتش / معلقة',
+      icon: '⏳',
+      keywords: ['مسمعتش', 'مسمعش', 'مش مسمع', 'مش مسمعه', 'تسميع', 'معلق', 'معلقه', 'موصلتش', 'موصلش', 'منزلتش', 'مدخلتش', 'pending', 'stuck', 'not reflected']
+    }
+  ];
+
+  function normArTopic_(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function detectUrgentTopics_(data, mins) {
+    if (!data) return [];
+    const src = mins > 0
+      ? (data.recentComplaints24h || data.recentComplaints || [])
+      : (data.recentComplaints || []);
+    const nowMs = Date.now();
+    const minReps = mins >= 720 ? 3 : 2; // 2+ different reps for live/today, 3+ for 12h/24h
+    const map = {};
+    URGENT_TOPICS.forEach(t => {
+      map[t.id] = { id: t.id, name: t.name, icon: t.icon, rows: [], reps: {}, groups: {} };
+    });
+
+    for (let i = 0; i < src.length; i++) {
+      const r = src[i];
+      if (mins > 0) {
+        const ago = (typeof r.ts === 'number' && r.ts > 0) ? ((nowMs - r.ts) / 60000) : parseHmToday_(r.time);
+        if (ago === null || ago < -2 || ago > mins) continue;
+      }
+      const normMsg = normArTopic_(r.message);
+      if (!normMsg) continue;
+      for (let t = 0; t < URGENT_TOPICS.length; t++) {
+        const topic = URGENT_TOPICS[t];
+        if (topic.excludeIf && topic.excludeIf.some(ex => normMsg.indexOf(normArTopic_(ex)) !== -1)) continue;
+        let matched = false;
+        for (let k = 0; k < topic.keywords.length; k++) {
+          if (normMsg.indexOf(normArTopic_(topic.keywords[k])) !== -1) { matched = true; break; }
+        }
+        if (matched) {
+          const b = map[topic.id];
+          b.rows.push(r);
+          b.reps[String(r.sender || '').toLowerCase()] = true;
+          if (r.group) b.groups[String(r.group)] = true;
+        }
+      }
+    }
+
+    return Object.keys(map)
+      .map(id => {
+        const b = map[id];
+        return {
+          id: b.id,
+          name: b.name,
+          icon: b.icon,
+          repCount: Object.keys(b.reps).length,
+          msgCount: b.rows.length,
+          groups: Object.keys(b.groups),
+          rows: b.rows.sort((a, b2) => (b2.ts || 0) - (a.ts || 0))
+        };
+      })
+      .filter(x => { const cfg = URGENT_TOPICS.find(t => t.id === x.id); const req = (cfg && cfg.minReps) ? Math.max(minReps, cfg.minReps) : minReps; return x.repCount >= req; })
+      .sort((a, b) => b.repCount - a.repCount || b.msgCount - a.msgCount);
+  }
+
+  let activeUrgentTopics = [];
+  function openUrgentTopicDetail(topicId) {
+    const t = activeUrgentTopics.find(x => x.id === topicId);
+    if (!t) return;
+    activeRadarCat = t.name;
+    activeRadarRows = t.rows;
+    const winLabel = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'اليوم';
+    document.getElementById('rdTitle').textContent = t.icon + ' ' + t.name;
+    document.getElementById('rdSub').textContent = winLabel + ' • ' + t.repCount + ' مندوب مختلف • ' + t.msgCount + ' رسالة';
+    document.getElementById('rdSearch').value = '';
+    renderRadarDetailList();
+    document.getElementById('radarDetailModal').classList.add('show');
+  }
+
+  function getCatSeverity_(c, wStats, mins) {
+    const winReps = c.winUniqueReps || 0;
+    const cReps = mins > 0
+      ? ((wStats.cats && wStats.cats[c.name]) ? Object.keys(wStats.cats[c.name].reps).length : 0)
+      : (c.todayUniqueReps || 0);
+    const cMsgs = mins > 0
+      ? ((wStats.cats && wStats.cats[c.name]) ? wStats.cats[c.name].msgs : 0)
+      : (c.todayMsgs || 0);
+
+    let isUrgent = false;
+    let isWatch = false;
+    let badgeReps = cReps;
+
+    if (mins === 0) {
+      // Today: URGENT only if there is a REAL live spike in the last 30 mins (3+ unique reps)
+      isUrgent = (c.pulse === 'spike' || winReps >= 3);
+      isWatch = !isUrgent && (c.pulse === 'elevated' || winReps === 2);
+      badgeReps = (isUrgent || isWatch) ? winReps : cReps;
+    } else if (mins <= 30) {
+      // Short live windows (5 / 10 / 15 / 30 min)
+      isUrgent = (cReps >= 3);
+      isWatch = !isUrgent && (cReps === 2);
+      badgeReps = cReps;
+    } else {
+      // Long historical windows (12h / 24h): require sustained wave, not 3 random messages
+      isUrgent = (cReps >= 10);
+      isWatch = !isUrgent && (cReps >= 5);
+      badgeReps = cReps;
+    }
+    return { cMsgs, cReps, badgeReps, isUrgent, isWatch };
+  }
+  function openUrgentComplaints() {
+    switchView('radar');
+    setRadarFilter('urgent');
+    setTimeout(() => {
+      const el = document.getElementById('urgentTopicsCard');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }
   function setRadarFilter(mode) {
     radarFilterMode = mode;
     document.getElementById('rf-rep').classList.toggle('active', mode === 'repeated');
     document.getElementById('rf-all').classList.toggle('active', mode === 'all');
+    const urgBtn = document.getElementById('rf-urg');
+    if (urgBtn) urgBtn.classList.toggle('active', mode === 'urgent');
     if (state) render(state);
   }
   function fmtWinLabel_(mins) {
@@ -897,29 +1071,21 @@
       options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
     });
 
-    // 2. Complaints Gauge — tracks ONLY repeated (2+ unique reps) & urgent (3+ reps / spike) complaints
-    const wStats = getWindowStats(data, timeWindowMin);
-    let urgentCats = 0;
-    let watchCats = 0;
-    (data.complaintCategories || []).forEach(c => {
-      const cReps = timeWindowMin > 0
-        ? ((wStats.cats && wStats.cats[c.name]) ? Object.keys(wStats.cats[c.name].reps).length : 0)
-        : (c.todayUniqueReps || 0);
-      const isUrgent = timeWindowMin > 0 ? (cReps >= 3) : (c.pulse === 'spike' || cReps >= 4);
-      const isWatch = !isUrgent && (timeWindowMin > 0 ? (cReps === 2) : (c.pulse === 'elevated' || cReps >= 2));
-      if (isUrgent) urgentCats++;
-      else if (isWatch) watchCats++;
-    });
-    const cmpPenalty = Math.min(95, (urgentCats * 28) + (watchCats * 12));
+    // 2. Complaints Gauge — driven ONLY by REAL repeated urgent topics (same problem from 2+ different reps)
+    const uTopics = detectUrgentTopics_(data, timeWindowMin);
+    activeUrgentTopics = uTopics;
+    const urgentCount = uTopics.filter(t => t.repCount >= 3).length;
+    const watchCount = uTopics.filter(t => t.repCount === 2).length;
+    const cmpPenalty = Math.min(95, (urgentCount * 24) + (watchCount * 10));
     const cmpScore = Math.max(5, Math.min(100, 100 - cmpPenalty));
-    const cmpColor = urgentCats > 0 ? '#EF4444' : (watchCats > 0 ? '#F59E0B' : '#10B981');
+    const cmpColor = urgentCount > 0 ? '#EF4444' : (watchCount > 0 ? '#F59E0B' : '#10B981');
     document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
     document.getElementById('cmpHealthNum').style.color = cmpColor;
-    document.getElementById('cmpHealthLbl').textContent = urgentCats > 0 ? 'URGENT' : (watchCats > 0 ? 'WATCH' : 'CALM');
+    document.getElementById('cmpHealthLbl').textContent = urgentCount > 0 ? 'URGENT' : (watchCount > 0 ? 'WATCH' : 'CALM');
     const winTag = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin) + ': ') : 'اليوم: ';
-    document.getElementById('cmpHealthSub').textContent = (urgentCats === 0 && watchCats === 0)
-      ? winTag + 'لا توجد شكاوى متكررة'
-      : winTag + (urgentCats > 0 ? '🔥 ' + urgentCats + ' طارئ' : '') + (urgentCats > 0 && watchCats > 0 ? ' • ' : '') + (watchCats > 0 ? '⚡ ' + watchCats + ' متكرر' : '');
+    document.getElementById('cmpHealthSub').textContent = (!urgentCount && !watchCount)
+      ? winTag + 'مفيش مشاكل طارئة متكررة'
+      : winTag + (urgentCount > 0 ? '🔥 ' + urgentCount + ' طارئ' : '') + (urgentCount > 0 && watchCount > 0 ? ' • ' : '') + (watchCount > 0 ? '⚡ ' + watchCount + ' متكرر' : '');
 
     if (charts.cmpHealth) charts.cmpHealth.destroy();
     charts.cmpHealth = new Chart(document.getElementById('cmpHealthChart'), {
@@ -928,16 +1094,72 @@
       options: { responsive: true, maintainAspectRatio: false, cutout: '76%', plugins: { legend: { display: false }, tooltip: { enabled: false } } }
     });
 
+    // Build dynamic trend series matching the selected time window
+    let tLabels = data.charts.hourlyLabels;
+    let tComplaints = data.charts.hourlyComplaints;
+    let tOutages = data.charts.hourlyOutages;
+    const tTitleEl = document.getElementById('trendCardTitle');
+    if (timeWindowMin > 0) {
+      if (tTitleEl) tTitleEl.textContent = '📈 Trend (آخر ' + fmtWinLabel_(timeWindowMin) + ')';
+      const nowMs = Date.now();
+      const srcCmp = data.recentComplaints24h || data.recentComplaints || [];
+      let bucketCount = 6;
+      let bucketMs = 5 * 60000;
+      if (timeWindowMin === 5) { bucketCount = 5; bucketMs = 1 * 60000; }
+      else if (timeWindowMin === 10) { bucketCount = 5; bucketMs = 2 * 60000; }
+      else if (timeWindowMin === 15) { bucketCount = 5; bucketMs = 3 * 60000; }
+      else if (timeWindowMin === 30) { bucketCount = 6; bucketMs = 5 * 60000; }
+      else if (timeWindowMin === 720) { bucketCount = 12; bucketMs = 60 * 60000; }
+      else if (timeWindowMin === 1440) { bucketCount = 24; bucketMs = 60 * 60000; }
+      const startMs = nowMs - (bucketCount * bucketMs);
+      tLabels = [];
+      tComplaints = new Array(bucketCount).fill(0);
+      tOutages = new Array(bucketCount).fill(0);
+      for (let b = 0; b < bucketCount; b++) {
+        const edge = new Date(startMs + ((b + 1) * bucketMs));
+        try {
+          tLabels.push(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(edge));
+        } catch (e) {
+          tLabels.push(String(edge.getHours()).padStart(2, '0') + ':' + String(edge.getMinutes()).padStart(2, '0'));
+        }
+      }
+      for (let i = 0; i < srcCmp.length; i++) {
+        const r = srcCmp[i];
+        let ts = (typeof r.ts === 'number' && r.ts > 0) ? r.ts : null;
+        if (ts === null) {
+          const ago = parseHmToday_(r.time);
+          if (ago === null) continue;
+          ts = nowMs - (ago * 60000);
+        }
+        const idx = Math.floor((ts - startMs) / bucketMs);
+        if (idx >= 0 && idx < bucketCount) tComplaints[idx]++;
+      }
+      // Map today's open/resolved outages into matching buckets when ts is absent
+      const oList = (data.openItems || []).concat(data.resolvedToday || []);
+      for (let i = 0; i < oList.length; i++) {
+        const o = oList[i];
+        const m = String(o.outLabel || '').match(/(\d{1,2}):(\d{2})/);
+        if (!m) continue;
+        const ago = parseHmToday_(m[1] + ':' + m[2]);
+        if (ago === null) continue;
+        const ts = nowMs - (ago * 60000);
+        const idx = Math.floor((ts - startMs) / bucketMs);
+        if (idx >= 0 && idx < bucketCount) tOutages[idx]++;
+      }
+    } else {
+      if (tTitleEl) tTitleEl.textContent = '📈 Hourly Trend (Today)';
+    }
+
     if (charts.trend) charts.trend.destroy();
     const ctx = document.getElementById('trendChart').getContext('2d');
     const gCyan = ctx.createLinearGradient(0, 0, 0, 190); gCyan.addColorStop(0, 'rgba(6,182,212,.38)'); gCyan.addColorStop(1, 'rgba(6,182,212,.02)');
     charts.trend = new Chart(ctx, {
       type: 'line',
       data: {
-        labels: data.charts.hourlyLabels,
+        labels: tLabels,
         datasets: [
-          { label: 'Complaints', data: data.charts.hourlyComplaints, borderColor: '#06B6D4', backgroundColor: gCyan, fill: true, tension: .38, borderWidth: 2.5, pointRadius: 2.5 },
-          { label: 'Outages', data: data.charts.hourlyOutages, borderColor: '#EF4444', fill: false, tension: .38, borderWidth: 2.5, pointRadius: 2.5 }
+          { label: 'Complaints', data: tComplaints, borderColor: '#06B6D4', backgroundColor: gCyan, fill: true, tension: .38, borderWidth: 2.5, pointRadius: 2.5 },
+          { label: 'Outages', data: tOutages, borderColor: '#EF4444', fill: false, tension: .38, borderWidth: 2.5, pointRadius: 2.5 }
         ]
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: txt, boxWidth: 10, font: { size: 11 } } } }, scales: { x: { ticks: { color: txt, font: { size: 9.5 } }, grid: { color: grid } }, y: { beginAtZero: true, ticks: { color: txt, precision: 0, font: { size: 10 } }, grid: { color: grid } } } }
@@ -1023,28 +1245,53 @@
       '</div>'
     ).join('');
 
+    const uTopicsR = detectUrgentTopics_(data, timeWindowMin);
+    activeUrgentTopics = uTopicsR;
+    const utBadge = document.getElementById('urgentTopicsBadge');
+    const utList = document.getElementById('urgentTopicsList');
+    if (utBadge && utList) {
+      utBadge.textContent = uTopicsR.length ? (uTopicsR.length + ' Urgent') : '0';
+      utBadge.className = 'pill ' + (uTopicsR.some(t => t.repCount >= 3) ? 'down' : (uTopicsR.length ? 'warn' : 'ok'));
+      if (!uTopicsR.length) {
+        utList.innerHTML = '<div class="empty">✅ مفيش نفس المشكلة الطارئة متكررة من أكتر من مندوب مختلف ' + (timeWindowMin > 0 ? ('في آخر ' + fmtWinLabel_(timeWindowMin)) : 'اليوم') + '.</div>';
+      } else {
+        const winTextU = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'Today';
+        utList.innerHTML = uTopicsR.map(t => {
+          const isHot = t.repCount >= 3;
+          const grps = t.groups.length ? '<div class="i-meta" dir="auto" style="font-size:10.5px;margin-top:2px">📍 ' + esc(t.groups.slice(0, 3).join(' • ')) + '</div>' : '';
+          return '<div class="item ' + (isHot ? 'spike' : '') + '" style="cursor:pointer" onclick="openUrgentTopicDetail(\'' + t.id + '\')">' +
+            '<div class="i-top"><span class="i-title" dir="auto">' + t.icon + ' ' + esc(t.name) + '</span><span class="pill ' + (isHot ? 'down' : 'warn') + '">' + (isHot ? '🔥 ' : '⚡ ') + t.repCount + ' reps</span></div>' +
+            '<div class="i-meta" dir="auto">' + winTextU + ' • <b>' + t.repCount + '</b> مندوب مختلف • ' + t.msgCount + ' رسالة • <span style="color:var(--cyan);font-weight:700">اضغط للتفاصيل</span></div>' +
+            grps +
+          '</div>';
+        }).join('');
+      }
+    }
     const ws = getWindowStats(data, timeWindowMin);
     const maxM = Math.max(1, ...data.complaintCategories.map(c => timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? ws.cats[c.name].msgs : 0) : c.todayMsgs));
     const radarItems = data.complaintCategories.map(c => {
-      const cMsgs = timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? ws.cats[c.name].msgs : 0) : c.todayMsgs;
-      const cReps = timeWindowMin > 0 ? ((ws.cats && ws.cats[c.name]) ? Object.keys(ws.cats[c.name].reps).length : 0) : c.todayUniqueReps;
-      const isSpike = timeWindowMin > 0 ? cReps >= 3 : c.pulse === 'spike';
-      const isWatch = timeWindowMin > 0 ? cReps === 2 : c.pulse === 'elevated';
-      return { c, cMsgs, cReps, isSpike, isWatch };
-    }).filter(x => radarFilterMode === 'all' ? (timeWindowMin === 0 || x.cMsgs > 0) : (x.cReps >= 2 || x.isSpike));
+      const sev = getCatSeverity_(c, ws, timeWindowMin);
+      return { c, cMsgs: sev.cMsgs, cReps: sev.cReps, badgeReps: sev.badgeReps, isSpike: sev.isUrgent, isWatch: sev.isWatch };
+    }).filter(x => {
+      if (radarFilterMode === 'urgent') return x.isSpike;
+      if (radarFilterMode === 'repeated') return x.isSpike || x.isWatch;
+      return (timeWindowMin === 0 || x.cMsgs > 0);
+    });
 
     if (!radarItems.length) {
-      const winLabel = timeWindowMin > 0 ? 'في آخر ' + fmtWinLabel_(timeWindowMin) + '.' : 'النهاردة.';
-      const msg = radarFilterMode === 'repeated'
-        ? '✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + winLabel + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل الشكاوى الفعلية.</span>'
-        : '✅ مفيش شكاوى متسجلة ' + winLabel;
+      const winLabel = timeWindowMin > 0 ? 'في آخر ' + fmtWinLabel_(timeWindowMin) + '.' : 'في آخر 30 دقيقة.';
+      const msg = radarFilterMode === 'urgent'
+        ? '✅ مفيش شكاوى طارئة (Urgent) ' + winLabel + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل الشكاوى المسجلة.</span>'
+        : (radarFilterMode === 'repeated'
+          ? '✅ مفيش شكاوى متكررة من أكتر من مندوب مختلف ' + winLabel + '<br><span style="font-size:11px">اضغط <b>All</b> لعرض كل الشكاوى الفعلية.</span>'
+          : '✅ مفيش شكاوى متسجلة ' + winLabel);
       document.getElementById('radarList').innerHTML = '<div class="empty">' + msg + '</div>';
     } else {
       document.getElementById('radarList').innerHTML = radarItems.map(x => {
         const c = x.c;
         const pct = Math.min(100, Math.round((x.cMsgs / maxM) * 100));
-        const badge = x.isSpike ? '<span class="pill down">🔥 ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' :
-                      (x.isWatch ? '<span class="pill warn">⚡ ' + (timeWindowMin > 0 ? x.cReps : c.winUniqueReps) + ' reps</span>' : '<span class="pill ok">Calm</span>');
+        const badge = x.isSpike ? '<span class="pill down">🔥 ' + x.badgeReps + ' reps</span>' :
+                      (x.isWatch ? '<span class="pill warn">⚡ ' + x.badgeReps + ' reps</span>' : '<span class="pill ok">Calm</span>');
         const grps = (c.groups && c.groups.length) ? '<div class="i-meta" dir="auto" style="font-size:10.5px;margin-top:2px">📍 ' + esc(c.groups.slice(0, 3).join(' • ')) + '</div>' : '';
         const safeCat = esc(c.name).replace(/'/g, "\\'");
         const winText = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'Today';
