@@ -483,10 +483,6 @@
   function clearSectorFilter() {
     selectedSector = '';
     renderOutages();
-    document.getElementById('catalogCount').textContent = (data.catalog ? data.catalog.length : 0) + ' svc';
-    renderCatalogSearch();
-    renderScorecard();
-    if (wbOpen) renderWallboard();
   }
 
   function normAr(s) {
@@ -1325,6 +1321,10 @@
 
     renderCharts(data);
     renderOutages();
+    document.getElementById('catalogCount').textContent = (data.catalog ? data.catalog.length : 0) + ' svc';
+    renderCatalogSearch();
+    renderScorecard();
+    if (wbOpen) renderWallboard();
   }
 
   async function loadData() {
@@ -1335,7 +1335,7 @@
       const json = await resp.json();
       render(json);
     } catch (e) {
-      document.getElementById('statusText').textContent = 'Sync error — tap ⚙';
+      document.getElementById('statusText').textContent = 'Sync error — tap ↻';
       toast('Could not load API data');
     }
   }
