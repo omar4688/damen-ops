@@ -140,6 +140,20 @@
     .wb-kpi { background: rgba(15,23,42,.82); border: 1px solid rgba(56,189,248,.22); border-radius: 16px; padding: 16px 18px; }
     .wb-kl { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: #94A3B8; }
     .wb-kv { font-size: 40px; font-weight: 800; margin-top: 5px; line-height: 1; }
+    .wb-dual { display: flex; gap: 28px; align-items: center; justify-content: center; flex-wrap: wrap; }
+    .wb-ring-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .wb-ring-cap { font-size: 13px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #CBD5E1; }
+    .wb-ring-sub { font-size: 12px; color: #94A3B8; }
+    .wb-strip { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 22px; width: 100%; max-width: 980px; }
+    .wb-pill-u { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.45); color: #FECACA; font-size: 13px; font-weight: 700; }
+    .wb-pill-ok { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(16,185,129,.14); border: 1px solid rgba(16,185,129,.4); color: #A7F3D0; font-size: 13px; font-weight: 700; }
+    .wb-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; width: 100%; margin-top: 14px; }
+    .wb-panel { background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.18); border-radius: 16px; padding: 14px 16px; }
+    .wb-panel-t { font-size: 13px; font-weight: 800; color: #E2E8F0; margin-bottom: 10px; letter-spacing: .4px; }
+    .wb-grp-row { margin-bottom: 9px; }
+    .wb-grp-top { display: flex; justify-content: space-between; font-size: 12.5px; color: #E2E8F0; gap: 8px; }
+    .wb-grp-bar { height: 6px; border-radius: 999px; background: rgba(148,163,184,.16); overflow: hidden; margin-top: 4px; }
+    .wb-grp-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #06B6D4, #3B82F6); }
     .wb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; width: 100%; }
     .wb-card { background: rgba(15,23,42,.85); border: 1px solid rgba(56,189,248,.2); border-radius: 15px; padding: 16px; }
     .wb-card.down { border-color: rgba(239,68,68,.65); background: rgba(239,68,68,.12); }
@@ -1373,53 +1387,130 @@
     document.getElementById('wbProgBar').style.width = '0%';
   }
   function nextWbSlide(d) { setWbSlide(wbSlide + d); }
+  function getTopGroups_(data, mins) {
+    if (!data) return [];
+    const src = mins > 0 ? (data.recentComplaints24h || data.recentComplaints || []) : (data.recentComplaints || []);
+    const nowMs = Date.now();
+    const map = {};
+    for (let i = 0; i < src.length; i++) {
+      const r = src[i];
+      if (mins > 0) {
+        const ago = (typeof r.ts === 'number' && r.ts > 0) ? ((nowMs - r.ts) / 60000) : parseHmToday_(r.time);
+        if (ago === null || ago < -2 || ago > mins) continue;
+      }
+      const g = String(r.group || 'Unknown').trim();
+      if (!map[g]) map[g] = { name: g, msgs: 0, reps: {}, cats: {} };
+      map[g].msgs++;
+      map[g].reps[String(r.sender || '').toLowerCase()] = true;
+      const c = String(r.category || 'General / Other');
+      map[g].cats[c] = (map[g].cats[c] || 0) + 1;
+    }
+    return Object.keys(map).map(k => {
+      const b = map[k];
+      const topCat = Object.keys(b.cats).sort((a, c2) => b.cats[c2] - b.cats[a])[0] || '';
+      return { name: b.name, msgs: b.msgs, repCount: Object.keys(b.reps).length, topCat };
+    }).sort((a, b) => b.msgs - a.msgs || b.repCount - a.repCount);
+  }
+
   function renderWallboard() {
     if (!state) return;
-    const k = state.kpis, sc = state.healthScore || 100;
-    const col = sc >= 85 ? '#10B981' : (sc >= 60 ? '#F59E0B' : '#EF4444');
+    const k = state.kpis;
+    const totalCatalog = (state.catalog && state.catalog.length) ? state.catalog.length : 0;
+    const upCount = totalCatalog > 0 ? Math.max(0, totalCatalog - k.openTotal) : 0;
+    const svcScore = totalCatalog > 0 ? Number(((upCount / totalCatalog) * 100).toFixed(1)) : Math.max(10, Math.min(100, 100 - (k.openTotal * 5)));
+    const svcCol = k.openTotal === 0 ? '#10B981' : (k.openTotal >= 5 ? '#EF4444' : '#F59E0B');
+
+    const uTopics = detectUrgentTopics_(state, timeWindowMin);
+    const wStatsG = getWindowStats(state, timeWindowMin);
+    const totalActiveReps = wStatsG.uniqueReps || 0;
+    const impSet = {};
+    uTopics.forEach(t => (t.rows || []).forEach(r => { if (r.sender) impSet[String(r.sender).toLowerCase()] = true; }));
+    const impCount = Object.keys(impSet).length;
+    const cmpScore = (totalActiveReps === 0 || impCount === 0) ? 100 : Number((((Math.max(0, totalActiveReps - impCount)) / totalActiveReps) * 100).toFixed(1));
+    const cmpCol = (uTopics.length && cmpScore < 70) ? '#EF4444' : (impCount > 0 ? '#F59E0B' : '#10B981');
+
     const al = document.getElementById('wbAlert');
-    if (state.activeSpikes && state.activeSpikes.length) {
+    if (uTopics.length) {
       al.style.display = 'block';
-      al.innerHTML = '⚠️ PRE-OUTAGE SPIKE (30m): ' + state.activeSpikes.map(s => '<b dir="auto">' + esc(s.name) + '</b> (' + s.winUniqueReps + ' reps)').join(' • ');
+      al.innerHTML = '🚨 URGENT REPEATED ISSUES: ' + uTopics.slice(0, 4).map(t => '<b dir="auto">' + t.icon + ' ' + esc(t.name) + '</b> (' + t.repCount + ' reps)').join(' • ');
     } else if (k.openTotal > 0) {
       al.style.display = 'block';
-      al.innerHTML = '🚨 ' + k.openTotal + ' ACTIVE OUTAGE' + (k.openTotal > 1 ? 'S' : '') + ' — Overdue >60m: ' + k.overdueCount;
-    } else { al.style.display = 'none'; }
+      al.innerHTML = '⚡ ' + k.openTotal + ' ACTIVE OUTAGE' + (k.openTotal > 1 ? 'S' : '') + (k.overdueCount > 0 ? ' — Overdue >60m: ' + k.overdueCount : '');
+    } else {
+      al.style.display = 'none';
+    }
+
     const pill = document.getElementById('wbGlobalPill');
-    pill.className = 'pill ' + (k.openTotal > 0 ? 'down' : ((state.activeSpikes && state.activeSpikes.length) ? 'warn' : 'ok'));
-    pill.textContent = k.openTotal > 0 ? 'INCIDENT ACTIVE' : ((state.activeSpikes && state.activeSpikes.length) ? 'WATCH' : 'ALL CLEAR');
+    pill.className = 'pill ' + (k.openTotal > 0 || (uTopics.length && cmpScore < 70) ? 'down' : (uTopics.length ? 'warn' : 'ok'));
+    pill.textContent = k.openTotal > 0 ? 'INCIDENT ACTIVE' : (uTopics.length ? 'URGENT WATCH' : 'ALL CLEAR');
+
+    const stripHtml = uTopics.length
+      ? uTopics.slice(0, 5).map(t => '<span class="wb-pill-u" dir="auto">' + t.icon + ' ' + esc(t.name) + ' • ' + t.repCount + ' reps</span>').join('')
+      : '<span class="wb-pill-ok">✅ Zero repeated urgent issues</span>';
 
     document.getElementById('wb-s0').innerHTML =
-      '<div class="wb-hero">' +
-        '<div class="wb-big-ring" style="border-color:' + col + ';box-shadow:0 0 50px ' + col + '44">' +
-          '<div class="wb-big-num" style="color:' + col + '">' + sc + '%</div>' +
-          '<div class="wb-big-lbl">' + (sc >= 85 ? 'HEALTHY' : (sc >= 60 ? 'WATCH' : 'ALERT')) + '</div>' +
+      '<div class="wb-hero" style="flex-direction:column;gap:22px">' +
+        '<div class="wb-dual">' +
+          '<div class="wb-ring-box">' +
+            '<div class="wb-ring-cap">Services Health</div>' +
+            '<div class="wb-big-ring" style="width:168px;height:168px;border-color:' + svcCol + ';box-shadow:0 0 46px ' + svcCol + '44">' +
+              '<div class="wb-big-num" style="font-size:38px;color:' + svcCol + '">' + svcScore + '%</div>' +
+              '<div class="wb-big-lbl">' + (k.openTotal === 0 ? '100% UP' : (k.openTotal + ' DOWN')) + '</div>' +
+            '</div>' +
+            '<div class="wb-ring-sub">' + (k.openTotal === 0 ? 'All services operational' : (k.openTotal + (k.openTotal === 1 ? ' service down' : ' services down'))) + '</div>' +
+          '</div>' +
+          '<div class="wb-ring-box">' +
+            '<div class="wb-ring-cap">Complaints Stability</div>' +
+            '<div class="wb-big-ring" style="width:168px;height:168px;border-color:' + cmpCol + ';box-shadow:0 0 46px ' + cmpCol + '44">' +
+              '<div class="wb-big-num" style="font-size:38px;color:' + cmpCol + '">' + cmpScore + '%</div>' +
+              '<div class="wb-big-lbl">' + (impCount === 0 ? 'CALM' : (cmpScore < 70 ? 'URGENT' : 'WATCH')) + '</div>' +
+            '</div>' +
+            '<div class="wb-ring-sub">' + (impCount === 0 ? 'No urgent issues' : (impCount + ' of ' + totalActiveReps + ' reps • ' + uTopics.length + ' urgent')) + '</div>' +
+          '</div>' +
         '</div>' +
-        '<div class="wb-kpis">' +
-          '<div class="wb-kpi"><div class="wb-kl">Open Outages</div><div class="wb-kv" style="color:' + (k.openTotal > 0 ? '#F87171' : '#34D399') + '">' + k.openTotal + '</div></div>' +
-          '<div class="wb-kpi"><div class="wb-kl">Overdue &gt;60m</div><div class="wb-kv" style="color:' + (k.overdueCount > 0 ? '#FBBF24' : '#34D399') + '">' + k.overdueCount + '</div></div>' +
-          '<div class="wb-kpi"><div class="wb-kl">Avg MTTR</div><div class="wb-kv" style="color:#22D3EE">' + esc(k.avgMttrText) + '</div></div>' +
-          '<div class="wb-kpi"><div class="wb-kl">Reps Today</div><div class="wb-kv" style="color:#A78BFA">' + k.uniqueRepsToday + '</div></div>' +
+        '<div class="wb-kpis" style="width:100%;max-width:980px">' +
+          '<div class="wb-kpi" style="border-top:3px solid ' + (k.openTotal > 0 ? '#EF4444' : '#10B981') + '"><div class="wb-kl">Open Outages</div><div class="wb-kv" style="color:' + (k.openTotal > 0 ? '#F87171' : '#34D399') + '">' + k.openTotal + '</div></div>' +
+          '<div class="wb-kpi" style="border-top:3px solid ' + (k.overdueCount > 0 ? '#F59E0B' : '#10B981') + '"><div class="wb-kl">Overdue &gt;60m</div><div class="wb-kv" style="color:' + (k.overdueCount > 0 ? '#FBBF24' : '#34D399') + '">' + k.overdueCount + '</div></div>' +
+          '<div class="wb-kpi" style="border-top:3px solid #06B6D4"><div class="wb-kl">Avg MTTR</div><div class="wb-kv" style="color:#22D3EE">' + esc(k.avgMttrText) + '</div></div>' +
+          '<div class="wb-kpi" style="border-top:3px solid #8B5CF6"><div class="wb-kl">Active Reps</div><div class="wb-kv" style="color:#A78BFA">' + totalActiveReps + '</div></div>' +
         '</div>' +
+        '<div class="wb-strip">' + stripHtml + '</div>' +
       '</div>';
 
     document.getElementById('wb-s1').innerHTML = state.openItems.length
-      ? '<div class="wb-grid">' + state.openItems.slice(0, 9).map(x =>
-          '<div class="wb-card down">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">' + esc(x.name) + '</b><span class="pill ' + (x.isOverdue ? 'down' : 'warn') + '">' + esc(x.durationText) + '</span></div>' +
-            '<div style="color:#CBD5E1;font-size:13px;margin-top:6px">' + esc(x.sector) + ' • ' + esc(x.statusRaw) + '</div>' +
-            '<div style="color:#94A3B8;font-size:12.5px;margin-top:5px" dir="auto">' + esc(x.reason) + '</div>' +
+      ? '<div class="wb-grid">' + state.openItems.slice(0, 12).map(x =>
+          '<div class="wb-card down" style="border-left:4px solid ' + (x.isOverdue ? '#EF4444' : '#F59E0B') + '">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">' + esc(x.name) + '</b><span class="pill ' + (x.isOverdue ? 'down' : 'warn') + '">' + esc(x.durationText) + (x.isOverdue ? ' • SLA' : '') + '</span></div>' +
+            '<div style="color:#CBD5E1;font-size:12.5px;margin-top:6px">' + esc(x.sector) + ' • ' + esc(x.statusRaw) + (x.ticket ? ' • #' + esc(x.ticket) : '') + '</div>' +
+            '<div style="color:#94A3B8;font-size:12.5px;margin-top:6px;line-height:1.4" dir="auto">' + esc(x.reason) + '</div>' +
           '</div>').join('') + '</div>'
-      : '<div class="wb-all-ok"><div style="font-size:48px">✅</div><div style="font-size:28px;font-weight:800;color:#34D399;margin-top:8px">ALL SYSTEMS OPERATIONAL</div><div style="color:#94A3B8;font-size:14px;margin-top:5px">Zero open outages right now</div></div>';
+      : '<div class="wb-all-ok"><div style="font-size:54px">✅</div><div style="font-size:30px;font-weight:800;color:#34D399;margin-top:10px">ALL SYSTEMS OPERATIONAL</div><div style="color:#94A3B8;font-size:14px;margin-top:6px">Zero open outages across all sectors right now</div></div>';
+
+    const topGroups = getTopGroups_(state, timeWindowMin).slice(0, 5);
+    const maxG = Math.max(1, ...topGroups.map(g => g.msgs));
+    const grpHtml = topGroups.length
+      ? topGroups.map(g =>
+          '<div class="wb-grp-row">' +
+            '<div class="wb-grp-top" dir="auto"><span style="font-weight:700">📍 ' + esc(g.name) + '</span><span><b style="color:#22D3EE">' + g.msgs + '</b> msgs • ' + g.repCount + ' reps</span></div>' +
+            '<div class="wb-grp-bar"><span style="width:' + Math.round((g.msgs / maxG) * 100) + '%"></span></div>' +
+          '</div>').join('')
+      : '<div style="color:#94A3B8;font-size:13px">No complaints logged in this window.</div>';
+
+    const urgHtml = uTopics.length
+      ? uTopics.map(t =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);margin-bottom:8px">' +
+            '<span dir="auto" style="font-size:13.5px;font-weight:700">' + t.icon + ' ' + esc(t.name) + '</span>' +
+            '<span class="pill down">' + t.repCount + ' reps • ' + t.msgCount + ' msgs</span>' +
+          '</div>').join('')
+      : '<div style="color:#34D399;font-size:13px;padding:10px 0">✅ All clear — zero repeated urgent issues.</div>';
 
     document.getElementById('wb-s2').innerHTML =
       '<div class="wb-sec-grid">' + state.sectors.map(s =>
         '<div class="wb-sec ' + (s.status === 'down' ? 'down' : '') + '"><span>' + esc(s.name) + '</span><span class="pill ' + (s.status === 'down' ? 'down' : 'ok') + '">' + (s.status === 'down' ? s.active + ' OPEN' : 'OK') + '</span></div>').join('') + '</div>' +
-      '<div class="wb-grid">' + state.complaintCategories.map(c =>
-        '<div class="wb-card ' + (c.pulse === 'spike' ? 'down' : '') + '">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px" dir="auto">' + esc(c.name) + '</b><span class="pill ' + (c.pulse === 'spike' ? 'down' : (c.pulse === 'elevated' ? 'warn' : 'ok')) + '">' + (c.pulse === 'spike' ? 'SPIKE ' + c.winUniqueReps : (c.pulse === 'elevated' ? 'WATCH ' + c.winUniqueReps : 'CALM')) + '</span></div>' +
-          '<div style="color:#94A3B8;font-size:13px;margin-top:6px">Today: <b style="color:#F8FAFC">' + c.todayUniqueReps + '</b> unique reps • ' + c.todayMsgs + ' core msgs</div>' +
-        '</div>').join('') + '</div>';
+      '<div class="wb-split">' +
+        '<div class="wb-panel"><div class="wb-panel-t">🚨 Active Urgent Issues</div>' + urgHtml + '</div>' +
+        '<div class="wb-panel"><div class="wb-panel-t">📍 Top Affected Groups</div>' + grpHtml + '</div>' +
+      '</div>';
   }
   document.addEventListener('keydown', e => {
     if (!wbOpen) return;
@@ -1588,34 +1679,79 @@
     const ansBox = document.getElementById('voiceAnswer');
     ansBox.style.display = 'block';
     const k = state.kpis;
+    const winEn = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin)) : 'النهاردة';
+    const uTopics = detectUrgentTopics_(state, timeWindowMin);
+    const topGroups = getTopGroups_(state, timeWindowMin);
+    const wStatsG = getWindowStats(state, timeWindowMin);
+    const totalCatalog = (state.catalog && state.catalog.length) ? state.catalog.length : 0;
+    const svcScore = totalCatalog > 0 ? Number((((Math.max(0, totalCatalog - k.openTotal)) / totalCatalog) * 100).toFixed(1)) : Math.max(10, 100 - k.openTotal * 5);
+    const impSet = {};
+    uTopics.forEach(t => (t.rows || []).forEach(r => { if (r.sender) impSet[String(r.sender).toLowerCase()] = true; }));
+    const impCount = Object.keys(impSet).length;
+    const cmpScore = ((wStatsG.uniqueReps || 0) === 0 || impCount === 0) ? 100 : Number((((Math.max(0, wStatsG.uniqueReps - impCount)) / wStatsG.uniqueReps) * 100).toFixed(1));
+
     let speakText = '';
     let htmlText = '';
 
-    const isGeneralOutagesQ = /^(ايه |اي |هو )?(الخدمات |الخدمه |الاعطال |في |فيه )?(اللي |الي )?(واقفه|واقعه|مفتوحه|اعطال|عطل|داون)( حاليا| دلوقتي| النهارده| في السيستم)?\??$/.test(n) || (/(الاعطال|الخدمات)/.test(n) && /(واقف|مفتوح|عطل)/.test(n));
-    if (isGeneralOutagesQ) {
+    const isUrgentQ = /(طارئ|طارئه|ارجنت|اريجنت|urgent|خطير|مهم|مشاكل متكرر|حالات طارئ)/.test(n);
+    const isGroupQ = /(جروب|جروبات|مجموعه|مجموعات|أكتر جروب|اكتر جروب|اكثر جروب)/.test(n);
+    const isScorecardQ = /(uptime|تقييم|افضل قطاع|احسن قطاع|اسوا قطاع|اسوء قطاع|اكثر قطاع)/.test(n);
+    const isGeneralOutagesQ = /^(ايه |اي |هو )?(الخدمات |الخدمه |الاعطال |في |فيه )?(اللي |الي )?(واقفه|واقعه|مفتوحه|اعطال|عطل|داون|متاخره)( حاليا| دلوقتي| النهارده| في السيستم)?\??$/.test(n) || (/(الاعطال|الخدمات)/.test(n) && /(واقف|مفتوح|عطل|متاخر)/.test(n));
+
+    if (isUrgentQ) {
+      if (!uTopics.length) {
+        speakText = 'مفيش أي مشاكل طارئة متكررة ' + winEn + '، الوضع مستقر تماماً.';
+        htmlText = '<b>✅ مفيش مشاكل طارئة ' + esc(winEn) + '!</b><br>نسبة استقرار الشكاوى: <b>100%</b>';
+      } else {
+        speakText = 'عندك ' + uTopics.length + ' مشاكل طارئة ' + winEn + ': ' + uTopics.slice(0, 4).map(t => t.name + ' من ' + t.repCount + ' مندوب مختلف').join('، و ');
+        htmlText = '<b>🚨 المشاكل الطارئة ' + esc(winEn) + ' (' + uTopics.length + '):</b><br>' +
+          uTopics.map(t => '• ' + t.icon + ' <b>' + esc(t.name) + '</b> — <b>' + t.repCount + '</b> مندوب مختلف (' + t.msgCount + ' رسالة)' + (t.groups.length ? '<br><span style="font-size:11px;color:#94A3B8">📍 ' + esc(t.groups.slice(0, 2).join(' • ')) + '</span>' : '')).join('<br>');
+      }
+    } else if (isGroupQ) {
+      if (!topGroups.length) {
+        speakText = 'مفيش شكاوى متسجلة من أي جروب ' + winEn + '.';
+        htmlText = '✅ مفيش شكاوى متسجلة من الجروبات ' + esc(winEn) + '.';
+      } else {
+        const g0 = topGroups[0];
+        speakText = 'أكتر جروب عليه مشاكل ' + winEn + ' هو جروب ' + g0.name + ' بعدد ' + g0.msgs + ' شكوى من ' + g0.repCount + ' مندوب مختلف.';
+        htmlText = '<b>📍 أكتر الجروبات شكاوى (' + esc(winEn) + '):</b><br>' +
+          topGroups.slice(0, 5).map((g, i) => (i + 1) + '. <b dir="auto">' + esc(g.name) + '</b> — <b>' + g.msgs + '</b> شكوى (' + g.repCount + ' مندوب)').join('<br>');
+      }
+    } else if (isGeneralOutagesQ) {
       if (!state.openItems.length) {
-        speakText = 'كل الخدمات شغالة تمام دلوقتي، مفيش أي أعطال مفتوحة، ونسبة صحة السيستم ' + (state.healthScore || 100) + ' في المية.';
-        htmlText = '<b>✅ كله شغال تمام!</b><br>مفيش أي أعطال مفتوحة حالياً. صحة السيستم: <b>' + (state.healthScore || 100) + '%</b>';
+        speakText = 'كل الخدمات شغالة تمام دلوقتي، مفيش أي أعطال مفتوحة، ونسبة صحة الخدمات 100 في المية.';
+        htmlText = '<b>✅ كله شغال تمام!</b><br>مفيش أي أعطال مفتوحة حالياً. Services Health: <b>100%</b>';
       } else {
         const names = state.openItems.slice(0, 5).map(x => x.name + ' (' + x.durationText + ')');
         speakText = 'فيه حالياً ' + state.openItems.length + ' خدمة واقفة: ' + names.join('، و ');
         htmlText = '<b>🚨 الأعطال المفتوحة (' + state.openItems.length + '):</b><br>' +
           state.openItems.slice(0, 6).map(x => '• <b>' + esc(x.name) + '</b> — ' + esc(x.durationText) + (x.isOverdue ? ' ⚠️SLA' : '')).join('<br>');
       }
-    } else if (/شكاو|رادار|ضغط|مناديب|سبيك|spike/.test(n)) {
-      const top = state.complaintCategories[0];
-      const spikes = state.activeSpikes || [];
-      speakText = 'النهاردة فيه ' + k.uniqueRepsToday + ' مندوب باعتين ' + k.complaintsToday + ' شكوى. ' +
-        (spikes.length ? 'وفيه تحذير سبايك حالياً في ' + spikes.map(s => s.name).join(' و ') : 'ومفيش سبايك حالياً في آخر نص ساعة.') +
-        (top ? ' وأكتر تصنيف النهاردة هو ' + top.name + ' بعدد ' + top.todayUniqueReps + ' مندوب.' : '');
-      htmlText = '<b>🎯 وضع الشكاوى والرادار:</b><br>• المناديب الفريدين النهاردة: <b>' + k.uniqueRepsToday + '</b> (' + k.complaintsToday + ' رسالة)<br>' +
-        (spikes.length ? '• 🔥 تحذير حالي: <b>' + spikes.map(s => esc(s.name) + ' (' + s.winUniqueReps + ')').join('، ') + '</b><br>' : '• ✅ مفيش Spike في آخر 30 دقيقة<br>') +
-        (top ? '• أعلى تصنيف: <b>' + esc(top.name) + '</b> (' + top.todayUniqueReps + ' مندوب)' : '');
-    } else if (/صحه|صحة|سيستم|متوسط|حل|mttr|تقييم/.test(n)) {
-      speakText = 'نسبة صحة السيستم دلوقتي ' + (state.healthScore || 100) + ' في المية. اتحل النهاردة ' + k.todaySolved + ' من ' + k.todayTotal + ' عطل، ومتوسط وقت الحل ' + (k.avgMttrText === '—' ? 'غير متاح' : k.avgMttrText) + '.';
-      htmlText = '<b>📊 ملخص السيستم:</b><br>• Health Index: <b>' + (state.healthScore || 100) + '%</b><br>• الأعطال المفتوحة: <b>' + k.openTotal + '</b><br>• اتحل النهاردة: <b>' + k.todaySolved + ' / ' + k.todayTotal + '</b><br>• متوسط الحل (MTTR): <b>' + esc(k.avgMttrText) + '</b>';
+    } else if (isScorecardQ && state.scorecard && state.scorecard.d7 && state.scorecard.d7.length) {
+      const sorted = state.scorecard.d7.slice().sort((a, b) => a.uptimePct - b.uptimePct);
+      const worst = sorted[0];
+      const best = sorted[sorted.length - 1];
+      speakText = 'في آخر 7 أيام، أكتر قطاع عليه أعطال هو ' + worst.sector + ' بنسبة توفر ' + worst.uptimePct + ' في المية وعدد ' + worst.incidents + ' عطل. وأفضل قطاع هو ' + best.sector + ' بنسبة ' + best.uptimePct + ' في المية.';
+      htmlText = '<b>🏆 تقييم القطاعات (آخر 7 أيام):</b><br>' +
+        '• الأكثر أعطالاً: <b>' + esc(worst.sector) + '</b> — <b>' + worst.uptimePct + '%</b> (' + worst.incidents + ' عطل / ' + esc(worst.downtimeText) + ')<br>' +
+        '• الأفضل استقراراً: <b>' + esc(best.sector) + '</b> — <b>' + best.uptimePct + '%</b>';
+    } else if (/شكاو|رادار|ضغط|مناديب|سبيك|spike|تصنيف/.test(n)) {
+      const top = (state.complaintCategories || []).slice().sort((a, b) => b.todayUniqueReps - a.todayUniqueReps)[0];
+      speakText = winEn + ' فيه ' + (wStatsG.uniqueReps || 0) + ' مندوب باعتين ' + (wStatsG.msgs || 0) + ' شكوى، ونسبة استقرار الشكاوى ' + cmpScore + ' في المية. ' +
+        (uTopics.length ? 'وفيه ' + uTopics.length + ' مشاكل طارئة متكررة أهمها ' + uTopics[0].name : 'ومفيش مشاكل طارئة متكررة.') +
+        (top ? ' وأعلى تصنيف هو ' + top.name + '.' : '');
+      htmlText = '<b>🎯 وضع الشكاوى (' + esc(winEn) + '):</b><br>• المناديب المختلفين: <b>' + (wStatsG.uniqueReps || 0) + '</b> (' + (wStatsG.msgs || 0) + ' شكوى)<br>' +
+        '• Complaints Stability: <b>' + cmpScore + '%</b><br>' +
+        (uTopics.length ? '• 🚨 طارئ فعلي: <b>' + uTopics.map(t => esc(t.name) + ' (' + t.repCount + ')').join('، ') + '</b><br>' : '• ✅ مفيش مشاكل طارئة متكررة<br>') +
+        (top ? '• أعلى تصنيف اليوم: <b>' + esc(top.name) + '</b> (' + top.todayUniqueReps + ' مندوب)' : '');
+    } else if (/صحه|صحة|سيستم|متوسط|حل|mttr|ملخص|شامل|تقرير|وضع/.test(n)) {
+      speakText = 'ملخص الوضع الآن: صحة الخدمات ' + svcScore + ' في المية وفيه ' + k.openTotal + ' خدمة واقفة. استقرار الشكاوى ' + cmpScore + ' في المية وفيه ' + uTopics.length + ' مشاكل طارئة متكررة. اتحل النهاردة ' + k.todaySolved + ' من ' + k.todayTotal + ' عطل، ومتوسط الحل ' + (k.avgMttrText === '—' ? 'غير متاح' : k.avgMttrText) + '.';
+      htmlText = '<b>📊 الملخص التنفيذي الآن:</b><br>' +
+        '• Services Health: <b>' + svcScore + '%</b> (' + k.openTotal + ' down)<br>' +
+        '• Complaints Stability: <b>' + cmpScore + '%</b> (' + uTopics.length + ' urgent)<br>' +
+        '• Solved Today: <b>' + k.todaySolved + ' / ' + k.todayTotal + '</b> • MTTR: <b>' + esc(k.avgMttrText) + '</b>' +
+        (topGroups.length ? '<br>• أكتر جروب: <b dir="auto">' + esc(topGroups[0].name) + '</b> (' + topGroups[0].msgs + ')' : '');
     } else {
-      // Clean spoken Arabic filler words using word-level filtering (never slices inside words!)
       const STOP_WORDS = {
         'هاتلي':1,'هات':1,'عايز':1,'عاوز':1,'اعرف':1,'قولي':1,'ممكن':1,'لو':1,'سمحت':1,
         'ايه':1,'اي':1,'هو':1,'هي':1,'دي':1,'ده':1,'كام':1,'كم':1,'فين':1,'ازاي':1,
@@ -1628,7 +1764,6 @@
       const cleanedQ = tokens.join(' ').trim() || n;
       const cat = state.catalog || [];
 
-      // 3-tier matching so spoken Arabic queries always find the exact service/biller
       const t1 = [], t2 = [], t3 = [];
       for (let i = 0; i < cat.length; i++) {
         const it = cat[i];
@@ -1643,7 +1778,6 @@
           let score = 0;
           for (let j = 0; j < tokens.length; j++) {
             const tk = tokens[j];
-            // Also match without leading "ل" or "ال" (e.g. لتامينات -> تامينات)
             const alt = tk.replace(/^لال/, '').replace(/^ال/, '').replace(/^ل/, '');
             if (hay.indexOf(tk) !== -1 || (alt.length >= 3 && hay.indexOf(alt) !== -1)) score++;
           }
@@ -1661,8 +1795,8 @@
             return '• <b>' + esc(it.n) + '</b> — كود: <b style="color:#22D3EE">' + esc(it.c) + '</b> — ' + (o ? '<span style="color:#F87171">🔴 متوقفة</span>' : '<span style="color:#34D399">🟢 شغالة</span>');
           }).join('<br>');
       } else {
-        speakText = 'ملقتش خدمة مطابقة لـ ' + q + ' في الكتالوج.';
-        htmlText = 'ملقتش خدمة أو كود مطابق لـ «<b>' + esc(q) + '</b>». جرّب تسأل: «إيه اللي واقف؟» أو «وضع الشكاوى» أو اسم خدمة أدق.';
+        speakText = 'ملقتش إجابة مطابقة لـ ' + q + '. جرّب تسألني: إيه المشاكل الطارئة، أو أكتر جروب عليه مشاكل، أو إيه الخدمات الواقفة.';
+        htmlText = 'ملقتش تطابق لـ «<b>' + esc(q) + '</b>».<br><span style="font-size:11.5px;color:#94A3B8">جرّب: «إيه المشاكل الطارئة؟» • «أكتر جروب عليه مشاكل؟» • «أفضل/أسوأ قطاع؟» • «ملخص شامل»</span>';
       }
     }
 
