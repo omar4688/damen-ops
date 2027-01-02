@@ -1057,12 +1057,18 @@
     const grid = isLight ? 'rgba(15,23,42,.08)' : 'rgba(148,163,184,.12)';
     // 1. Services Health Gauge (based ONLY on open & overdue outages)
     const k = data.kpis;
-    const svcScore = Math.max(5, Math.min(100, 100 - (k.openTotal * 18) - (k.overdueCount * 12)));
-    const svcColor = svcScore >= 85 ? '#10B981' : (svcScore >= 60 ? '#F59E0B' : '#EF4444');
+    const totalCatalog = (data.catalog && data.catalog.length) ? data.catalog.length : 0;
+    const upCount = totalCatalog > 0 ? Math.max(0, totalCatalog - k.openTotal) : 0;
+    const svcScore = totalCatalog > 0
+      ? Number(((upCount / totalCatalog) * 100).toFixed(1))
+      : Math.max(10, Math.min(100, 100 - (k.openTotal * 5)));
+    const svcColor = k.openTotal === 0 ? '#10B981' : (k.overdueCount > 0 ? '#F59E0B' : '#10B981');
     document.getElementById('svcHealthNum').textContent = svcScore + '%';
-    document.getElementById('svcHealthNum').style.color = svcColor;
-    document.getElementById('svcHealthLbl').textContent = k.openTotal === 0 ? 'OK' : (svcScore >= 60 ? 'WATCH' : 'ALERT');
-    document.getElementById('svcHealthSub').textContent = k.openTotal === 0 ? 'كل الخدمات شغالة' : (k.openTotal + ' خدمة واقفة الآن');
+    document.getElementById('svcHealthNum').style.color = (k.openTotal >= 5 ? '#EF4444' : svcColor);
+    document.getElementById('svcHealthLbl').textContent = k.openTotal === 0 ? '100% UP' : (k.openTotal + ' DOWN');
+    document.getElementById('svcHealthSub').textContent = totalCatalog > 0
+      ? (upCount + ' / ' + totalCatalog + ' شغالة' + (k.overdueCount > 0 ? ' • ' + k.overdueCount + ' متأخرة' : ''))
+      : (k.openTotal === 0 ? 'كل الخدمات شغالة' : (k.openTotal + ' خدمة واقفة الآن'));
 
     if (charts.svcHealth) charts.svcHealth.destroy();
     charts.svcHealth = new Chart(document.getElementById('svcHealthChart'), {
@@ -1076,16 +1082,29 @@
     activeUrgentTopics = uTopics;
     const urgentCount = uTopics.filter(t => t.repCount >= 3).length;
     const watchCount = uTopics.filter(t => t.repCount === 2).length;
-    const cmpPenalty = Math.min(95, (urgentCount * 24) + (watchCount * 10));
-    const cmpScore = Math.max(5, Math.min(100, 100 - cmpPenalty));
-    const cmpColor = urgentCount > 0 ? '#EF4444' : (watchCount > 0 ? '#F59E0B' : '#10B981');
+    // Best real-world formula: % of active reps NOT affected by repeated urgent issues (zero magic numbers!)
+    const wStatsG = getWindowStats(data, timeWindowMin);
+    const totalActiveReps = wStatsG.uniqueReps || 0;
+    const impactedRepsSet = {};
+    uTopics.forEach(t => {
+      (t.rows || []).forEach(r => {
+        const key = String(r.sender || '').toLowerCase();
+        if (key) impactedRepsSet[key] = true;
+      });
+    });
+    const impactedReps = Object.keys(impactedRepsSet).length;
+    const calmReps = Math.max(0, totalActiveReps - impactedReps);
+    const cmpScore = (totalActiveReps === 0 || impactedReps === 0)
+      ? 100
+      : Number(((calmReps / totalActiveReps) * 100).toFixed(1));
+    const cmpColor = (urgentCount > 0 && cmpScore < 70) ? '#EF4444' : (impactedReps > 0 ? '#F59E0B' : '#10B981');
     document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
     document.getElementById('cmpHealthNum').style.color = cmpColor;
-    document.getElementById('cmpHealthLbl').textContent = urgentCount > 0 ? 'URGENT' : (watchCount > 0 ? 'WATCH' : 'CALM');
+    document.getElementById('cmpHealthLbl').textContent = impactedReps === 0 ? 'CALM' : (cmpScore < 70 ? 'URGENT' : 'WATCH');
     const winTag = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin) + ': ') : 'اليوم: ';
-    document.getElementById('cmpHealthSub').textContent = (!urgentCount && !watchCount)
+    document.getElementById('cmpHealthSub').textContent = impactedReps === 0
       ? winTag + 'مفيش مشاكل طارئة متكررة'
-      : winTag + (urgentCount > 0 ? '🔥 ' + urgentCount + ' طارئ' : '') + (urgentCount > 0 && watchCount > 0 ? ' • ' : '') + (watchCount > 0 ? '⚡ ' + watchCount + ' متكرر' : '');
+      : winTag + impactedReps + '/' + totalActiveReps + ' مندوب في ' + uTopics.length + ' طارئة';
 
     if (charts.cmpHealth) charts.cmpHealth.destroy();
     charts.cmpHealth = new Chart(document.getElementById('cmpHealthChart'), {
