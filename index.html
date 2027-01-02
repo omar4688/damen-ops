@@ -240,7 +240,7 @@
   <section class="view active" id="view-overview">
     <div class="dual-health">
       <div class="glass h-card" style="cursor:pointer" onclick="switchView('outages')" title="اضغط لعرض الأعطال المفتوحة">
-        <div class="h-title">⚙️ صحة الخدمات</div>
+        <div class="h-title">⚙️ Services Health</div>
         <div class="gauge">
           <canvas id="svcHealthChart"></canvas>
           <div class="gauge-c">
@@ -251,7 +251,7 @@
         <div class="h-sub" id="svcHealthSub">Open outages status</div>
       </div>
       <div class="glass h-card" style="cursor:pointer" onclick="openUrgentComplaints()" title="اضغط لعرض الشكاوى الطارئة والمتكررة">
-        <div class="h-title">💬 مؤشر الشكاوى</div>
+        <div class="h-title">💬 Complaints Stability</div>
         <div class="gauge">
           <canvas id="cmpHealthChart"></canvas>
           <div class="gauge-c">
@@ -1062,9 +1062,9 @@
     document.getElementById('svcHealthNum').textContent = svcScore + '%';
     document.getElementById('svcHealthNum').style.color = (k.openTotal >= 5 ? '#EF4444' : svcColor);
     document.getElementById('svcHealthLbl').textContent = k.openTotal === 0 ? '100% UP' : (k.openTotal + ' DOWN');
-    document.getElementById('svcHealthSub').textContent = totalCatalog > 0
-      ? (upCount + ' / ' + totalCatalog + ' شغالة' + (k.overdueCount > 0 ? ' • ' + k.overdueCount + ' متأخرة' : ''))
-      : (k.openTotal === 0 ? 'كل الخدمات شغالة' : (k.openTotal + ' خدمة واقفة الآن'));
+    document.getElementById('svcHealthSub').textContent = k.openTotal === 0
+      ? 'All services operational'
+      : (k.openTotal + (k.openTotal === 1 ? ' service down' : ' services down'));
 
     if (charts.svcHealth) charts.svcHealth.destroy();
     charts.svcHealth = new Chart(document.getElementById('svcHealthChart'), {
@@ -1097,10 +1097,12 @@
     document.getElementById('cmpHealthNum').textContent = cmpScore + '%';
     document.getElementById('cmpHealthNum').style.color = cmpColor;
     document.getElementById('cmpHealthLbl').textContent = impactedReps === 0 ? 'CALM' : (cmpScore < 70 ? 'URGENT' : 'WATCH');
-    const winTag = timeWindowMin > 0 ? ('آخر ' + fmtWinLabel_(timeWindowMin) + ': ') : 'اليوم: ';
+    const winEn = timeWindowMin > 0
+      ? ('Last ' + (timeWindowMin >= 60 ? (timeWindowMin / 60) + 'h' : timeWindowMin + 'm'))
+      : 'Today';
     document.getElementById('cmpHealthSub').textContent = impactedReps === 0
-      ? winTag + 'مفيش مشاكل طارئة متكررة'
-      : winTag + impactedReps + '/' + totalActiveReps + ' مندوب في ' + uTopics.length + ' طارئة';
+      ? winEn + ': No urgent issues'
+      : winEn + ': ' + impactedReps + ' of ' + totalActiveReps + ' reps • ' + uTopics.length + ' urgent';
 
     if (charts.cmpHealth) charts.cmpHealth.destroy();
     charts.cmpHealth = new Chart(document.getElementById('cmpHealthChart'), {
