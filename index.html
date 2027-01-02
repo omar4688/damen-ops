@@ -140,6 +140,11 @@
     .wb-kpi { background: rgba(15,23,42,.82); border: 1px solid rgba(56,189,248,.22); border-radius: 16px; padding: 16px 18px; }
     .wb-kl { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: #94A3B8; }
     .wb-kv { font-size: 40px; font-weight: 800; margin-top: 5px; line-height: 1; }
+    .wb-slide-hdr { display: flex; justify-content: space-between; align-items: flex-end; width: 100%; margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,.18); gap: 12px; flex-wrap: wrap; }
+    .wb-slide-h { font-size: 24px; font-weight: 800; color: #F8FAFC; letter-spacing: .2px; }
+    .wb-slide-sub { font-size: 13px; color: #94A3B8; margin-top: 3px; }
+    .wb-alert-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .wb-alert-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(239,68,68,.2); border: 1px solid rgba(239,68,68,.45); color: #FEE2E2; font-size: 12.5px; font-weight: 700; }
     .wb-dual { display: flex; gap: 28px; align-items: center; justify-content: center; flex-wrap: wrap; }
     .wb-ring-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
     .wb-ring-cap { font-size: 13px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #CBD5E1; }
@@ -314,7 +319,7 @@
   <section class="view" id="view-radar">
     <div class="glass card" id="urgentTopicsCard">
       <div class="card-h">
-        <span class="card-t">🚨 طارئ فعلي (نفس المشكلة من +2 مناديب)</span>
+        <span class="card-t">🚨 طارئ فعلي (نفس المشكلة من أكتر من 5 مناديب)</span>
         <span class="pill down" id="urgentTopicsBadge">0</span>
       </div>
       <div class="list" id="urgentTopicsList"></div>
@@ -463,7 +468,7 @@
 <script>
   const API_KEY = 'damen_ops_api_url';
   // ضع رابط Apps Script Web App هنا (ينتهي بـ /exec) عشان يفتح عند أي حد في التيم فوراً بدون إعدادات!
-  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxs40R1JiYzk3oKrB_QP1alcbR51vBcd0WAVkDc9gsxq9Ar25lCGW2lIm9Tu2t3t7YS/exec';
+  const DEFAULT_API_URL = '';
   let apiUrl = localStorage.getItem(API_KEY) || normalizeApiUrlInit_(DEFAULT_API_URL);
   function normalizeApiUrlInit_(u) {
     let url = String(u || '').trim();
@@ -806,7 +811,7 @@
       id: 'update_tms',
       name: 'مشكلة عامة في التحديث',
       icon: '🔄',
-      minReps: 4,
+      minReps: 6,
       excludeIf: ['فتح تحديث', 'محتاج تحديث', 'عايز تحديث', 'ممكن تحديث', 'طلب تحديث', 'افتح تحديث', 'افتحولي تحديث', 'open tms', 'need tms'],
       keywords: ['مشكله في التحديث', 'مشكله تحديث', 'التحديث مش شغال', 'التحديث واقف', 'التحديث معلق', 'مش بيحدث', 'مش بتحدث', 'مش راضي يحدث', 'مش راضيه تحدث', 'فشل التحديث', 'خطا في التحديث', 'تحديث مش شغال', 'تحديث واقف', 'تحديث معلق', 'سيرفر التحديث', 'تحديث عام', 'update failed', 'update error', 'tms down', 'tms error']
     },
@@ -841,7 +846,7 @@
       ? (data.recentComplaints24h || data.recentComplaints || [])
       : (data.recentComplaints || []);
     const nowMs = Date.now();
-    const minReps = mins >= 720 ? 3 : 2; // 2+ different reps for live/today, 3+ for 12h/24h
+    const minReps = 6; // strictly more than 5 different reps (6+ unique reps)
     const map = {};
     URGENT_TOPICS.forEach(t => {
       map[t.id] = { id: t.id, name: t.name, icon: t.icon, rows: [], reps: {}, groups: {} };
@@ -1432,7 +1437,9 @@
     const al = document.getElementById('wbAlert');
     if (uTopics.length) {
       al.style.display = 'block';
-      al.innerHTML = '🚨 URGENT REPEATED ISSUES: ' + uTopics.slice(0, 4).map(t => '<b dir="auto">' + t.icon + ' ' + esc(t.name) + '</b> (' + t.repCount + ' reps)').join(' • ');
+      al.innerHTML = '<div class="wb-alert-wrap"><b>🚨 URGENT REPEATED ISSUES:</b> ' +
+        uTopics.slice(0, 5).map(t => '<span class="wb-alert-chip" dir="auto">' + t.icon + ' ' + esc(t.name) + ' <b style="color:#FCA5A5">(' + t.repCount + ' reps)</b></span>').join('') +
+        '</div>';
     } else if (k.openTotal > 0) {
       al.style.display = 'block';
       al.innerHTML = '⚡ ' + k.openTotal + ' ACTIVE OUTAGE' + (k.openTotal > 1 ? 'S' : '') + (k.overdueCount > 0 ? ' — Overdue >60m: ' + k.overdueCount : '');
@@ -1449,6 +1456,9 @@
       : '<span class="wb-pill-ok">✅ Zero repeated urgent issues</span>';
 
     document.getElementById('wb-s0').innerHTML =
+      '<div style="width:100%;max-width:1100px;margin:0 auto">' +
+        '<div class="wb-slide-hdr"><div><div class="wb-slide-h">📊 Live Operations Overview</div><div class="wb-slide-sub">Real-time services availability &amp; repeated urgent field complaints</div></div><span class="pill info">Slide 1 / 3</span></div>' +
+      '</div>' +
       '<div class="wb-hero" style="flex-direction:column;gap:22px">' +
         '<div class="wb-dual">' +
           '<div class="wb-ring-box">' +
@@ -1477,14 +1487,17 @@
         '<div class="wb-strip">' + stripHtml + '</div>' +
       '</div>';
 
-    document.getElementById('wb-s1').innerHTML = state.openItems.length
+    const s1Hdr = '<div class="wb-slide-hdr"><div><div class="wb-slide-h">🚨 Live Open Outages</div><div class="wb-slide-sub">' +
+      (state.openItems.length ? (state.openItems.length + ' service' + (state.openItems.length > 1 ? 's' : '') + ' currently down • Overdue &gt;60m: ' + k.overdueCount) : 'All monitored services are currently operational') +
+      '</div></div><span class="pill ' + (state.openItems.length ? 'down' : 'ok') + '">' + (state.openItems.length ? state.openItems.length + ' OPEN' : 'ALL CLEAR') + ' • Slide 2 / 3</span></div>';
+    document.getElementById('wb-s1').innerHTML = s1Hdr + (state.openItems.length
       ? '<div class="wb-grid">' + state.openItems.slice(0, 12).map(x =>
           '<div class="wb-card down" style="border-left:4px solid ' + (x.isOverdue ? '#EF4444' : '#F59E0B') + '">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">' + esc(x.name) + '</b><span class="pill ' + (x.isOverdue ? 'down' : 'warn') + '">' + esc(x.durationText) + (x.isOverdue ? ' • SLA' : '') + '</span></div>' +
             '<div style="color:#CBD5E1;font-size:12.5px;margin-top:6px">' + esc(x.sector) + ' • ' + esc(x.statusRaw) + (x.ticket ? ' • #' + esc(x.ticket) : '') + '</div>' +
             '<div style="color:#94A3B8;font-size:12.5px;margin-top:6px;line-height:1.4" dir="auto">' + esc(x.reason) + '</div>' +
           '</div>').join('') + '</div>'
-      : '<div class="wb-all-ok"><div style="font-size:54px">✅</div><div style="font-size:30px;font-weight:800;color:#34D399;margin-top:10px">ALL SYSTEMS OPERATIONAL</div><div style="color:#94A3B8;font-size:14px;margin-top:6px">Zero open outages across all sectors right now</div></div>';
+      : '<div class="wb-all-ok"><div style="font-size:54px">✅</div><div style="font-size:30px;font-weight:800;color:#34D399;margin-top:10px">ALL SYSTEMS OPERATIONAL</div><div style="color:#94A3B8;font-size:14px;margin-top:6px">Zero open outages across all sectors right now</div></div>');
 
     const topGroups = getTopGroups_(state, timeWindowMin).slice(0, 5);
     const maxG = Math.max(1, ...topGroups.map(g => g.msgs));
@@ -1505,6 +1518,7 @@
       : '<div style="color:#34D399;font-size:13px;padding:10px 0">✅ All clear — zero repeated urgent issues.</div>';
 
     document.getElementById('wb-s2').innerHTML =
+      '<div class="wb-slide-hdr"><div><div class="wb-slide-h">🟢 Sector Health, Urgent Issues &amp; Top Groups</div><div class="wb-slide-sub">Live breakdown of active sectors, repeated urgent topics, and busiest WhatsApp groups</div></div><span class="pill info">Slide 3 / 3</span></div>' +
       '<div class="wb-sec-grid">' + state.sectors.map(s =>
         '<div class="wb-sec ' + (s.status === 'down' ? 'down' : '') + '"><span>' + esc(s.name) + '</span><span class="pill ' + (s.status === 'down' ? 'down' : 'ok') + '">' + (s.status === 'down' ? s.active + ' OPEN' : 'OK') + '</span></div>').join('') + '</div>' +
       '<div class="wb-split">' +
