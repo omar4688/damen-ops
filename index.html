@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #060B17; --card: rgba(15, 23, 42, .86); --card2: rgba(22, 33, 58, .85);
@@ -247,7 +248,7 @@
       <button class="icon-btn" onclick="openVoice()" title="Voice Ops Assistant" style="border-color:rgba(6,182,212,.5)">🎙️</button>
       <button class="icon-btn" onclick="openHandover()" title="Smart Shift Handover">📝</button>
       <button class="icon-btn" onclick="enterWallboard()" title="TV / Wallboard Mode">📺</button>
-      <button class="icon-btn" onclick="exportOpenOutages()" title="Export Open Outages CSV">⬇</button>
+      <button class="icon-btn" onclick="exportOpenOutages()" title="Export Filtered Excel Report (.xlsx)">⬇</button>
       <button class="icon-btn" onclick="loadData()" title="Refresh">↻</button>
       <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Theme">☀</button>
     </div>
@@ -1038,31 +1039,94 @@
 
 
   function exportOpenOutages() {
-    if (!state || !state.openItems || !state.openItems.length) {
-      toast('لا توجد خدمات واقفة حالياً للتصدير');
+    if (!state) { toast('استنى تحميل البيانات الأول'); return; }
+    const nowMs = Date.now();
+    const winTag = timeWindowMin > 0
+      ? ('Last_' + (timeWindowMin >= 60 ? (timeWindowMin / 60) + 'h' : timeWindowMin + 'm'))
+      : 'Today';
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    // 1. Tab 1: Open Outages
+    const outageRows = (state.openItems || []).map(x => ({
+      'Service': x.name || '',
+      'Sector': x.sector || '',
+      'Type': x.type || '',
+      'Started': x.outLabel || '',
+      'Duration': x.durationText || '',
+      'Overdue >60m': x.isOverdue ? 'YES' : 'NO',
+      'Reason': x.reason || '',
+      'Status': x.statusRaw || '',
+      'Ticket': x.ticket || ''
+    }));
+
+    // 2. Tab 2: Urgent Repeated Issues (detailed messages matching the active filter)
+    const uTopics = detectUrgentTopics_(state, timeWindowMin);
+    const urgentRows = [];
+    uTopics.forEach(t => {
+      (t.rows || []).forEach(r => {
+        urgentRows.push({
+          'Urgent Topic': t.name,
+          'Unique Reps': t.repCount,
+          'Total Topic Msgs': t.msgCount,
+          'Date': r.date || dateStamp,
+          'Time': r.time || '',
+          'Group': r.group || '',
+          'Rep': r.sender || '',
+          'Category': r.category || '',
+          'Complaint Details': r.message || ''
+        });
+      });
+    });
+
+    // 3. Tab 3: All Filtered Complaints in the selected time window
+    const srcCmp = timeWindowMin > 0
+      ? (state.recentComplaints24h || state.recentComplaints || [])
+      : (state.recentComplaints || []);
+    const filteredCmpRows = srcCmp.filter(r => {
+      if (timeWindowMin > 0) {
+        const ago = (typeof r.ts === 'number' && r.ts > 0) ? ((nowMs - r.ts) / 60000) : parseHmToday_(r.time);
+        if (ago === null || ago < -2 || ago > timeWindowMin) return false;
+      }
+      return true;
+    }).map(r => ({
+      'Date': r.date || dateStamp,
+      'Time': r.time || '',
+      'Category': r.category || '',
+      'Group': r.group || '',
+      'Rep': r.sender || '',
+      'Complaint Details': r.message || ''
+    }));
+
+    // True multi-tab Excel (.xlsx) via SheetJS
+    if (typeof XLSX !== 'undefined') {
+      const wb = XLSX.utils.book_new();
+
+      const wsOut = XLSX.utils.json_to_sheet(outageRows.length ? outageRows : [{ 'Status': 'All services operational — zero open outages' }]);
+      wsOut['!cols'] = [{ wch: 30 }, { wch: 15 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 }, { wch: 32 }, { wch: 12 }, { wch: 14 }];
+      XLSX.utils.book_append_sheet(wb, wsOut, 'Open Outages');
+
+      const wsUrg = XLSX.utils.json_to_sheet(urgentRows.length ? urgentRows : [{ 'Status': 'No urgent repeated issues in ' + winTag }]);
+      wsUrg['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 15 }, { wch: 12 }, { wch: 8 }, { wch: 28 }, { wch: 22 }, { wch: 18 }, { wch: 46 }];
+      XLSX.utils.book_append_sheet(wb, wsUrg, 'Urgent Issues');
+
+      const wsCmp = XLSX.utils.json_to_sheet(filteredCmpRows.length ? filteredCmpRows : [{ 'Status': 'No complaints logged in ' + winTag }]);
+      wsCmp['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 20 }, { wch: 28 }, { wch: 22 }, { wch: 48 }];
+      XLSX.utils.book_append_sheet(wb, wsCmp, 'Filtered Complaints');
+
+      XLSX.writeFile(wb, 'damen_ops_' + winTag + '_' + dateStamp + '.xlsx');
+      toast('Excel downloaded (' + winTag + ' • 3 tabs)!');
       return;
     }
+
+    // Fallback CSV if SheetJS CDN is unavailable offline
     const headers = ['Service', 'Sector', 'Type', 'Started', 'Duration', 'Reason', 'Status', 'Ticket'];
-    const rows = [headers].concat(state.openItems.map(x => [
-      x.name, x.sector, x.type, x.outLabel, x.durationText, x.reason, x.statusRaw, x.ticket
-    ]));
+    const rows = [headers].concat((state.openItems || []).map(x => [x.name, x.sector, x.type, x.outLabel, x.durationText, x.reason, x.statusRaw, x.ticket]));
     const csv = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    const d = new Date();
-    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    a.download = 'damen_open_outages_' + stamp + '.csv';
-    document.body.appendChild(a);
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'damen_ops_' + winTag + '_' + dateStamp + '.csv';
     a.click();
-    document.body.removeChild(a);
-    toast('تم تصدير ' + state.openItems.length + ' خدمة واقفة!');
-  }
-  function copyEscalation(idx) {
-    const x = (state && state.openItems) ? state.openItems[idx] : null;
-    if (!x) return;
-    const txt = '🚨 *Damen Ops Escalation*\nService: ' + x.name + ' (' + x.sector + ')\nStatus: ' + x.statusRaw + '\nStarted: ' + x.outLabel + '\nDuration: ' + x.durationText + '\nReason: ' + x.reason + '\nTicket: ' + x.ticket;
-    navigator.clipboard.writeText(txt).then(() => toast('Escalation copied!'));
+    toast('CSV exported (offline fallback)');
   }
 
   function renderCharts(data) {
